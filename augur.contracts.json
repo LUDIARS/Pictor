@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "runtimeFile": ".build/augur-model-import-runtime.hpp",
+  "importFrom": "model_import_contract.h",
+  "contracts": [
+    {
+      "id": "C-1",
+      "criterion": "C-1 load_obj(…): メッシュとパーツのマテリアル参照を構築し、各インデックスがそのパーツの頂点範囲内にある。",
+      "symbol": "load_obj",
+      "file": "src/data/model_import/obj_import.cpp",
+      "module": "contracts/obj_import.contract.hpp"
+    },
+    {
+      "id": "C-2",
+      "criterion": "C-2 load_gltf(…): メッシュと階層変換後の外接箱を構築し、各インデックスがそのパーツの頂点範囲内にある。",
+      "symbol": "load_gltf",
+      "file": "src/data/model_import/gltf_import.cpp",
+      "module": "contracts/gltf_import.contract.hpp"
+    }
+  ]
+}

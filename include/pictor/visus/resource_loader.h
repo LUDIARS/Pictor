@@ -55,11 +55,15 @@ public:
     std::vector<uint8_t> fetch(std::string_view path,
                                std::string*     error = nullptr) override;
 
+    /// Interpret the root and relative path as UTF-8 on every platform.
+    std::vector<uint8_t> fetch_utf8(std::string_view path, std::string* error = nullptr);
+
     const std::string& root() const { return root_; }
 
 private:
     std::string root_;
     uint64_t    max_file_bytes_;
+    std::vector<uint8_t> fetch_encoded(std::string_view path, std::string* error, bool utf8);
 };
 
 } // namespace pictor

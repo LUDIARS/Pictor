@@ -37,10 +37,9 @@ bool fail(std::string* error, const char* message) {
     return false;
 }
 
-bool normalized_relative_path(std::string_view input, fs::path& out,
+bool normalized_relative_path(std::string_view input, const fs::path& raw, fs::path& out,
                               std::string* error) {
     try {
-        const fs::path raw{std::string(input)};
         // 絶対パス (Windows のドライブ指定 "C:/..." を含む) を先に判定する。
         // ドライブ名の ':' を下の代替データストリーム判定に先に拾わせると、
         // 絶対パスなのに「alternate data stream」と誤った理由で拒否してしまう。
@@ -70,7 +69,7 @@ bool normalized_relative_path(std::string_view input, fs::path& out,
     }
 }
 
-bool read_unrestricted(const std::string& path, uint64_t max_file_bytes,
+bool read_unrestricted(const fs::path& path, uint64_t max_file_bytes,
                        std::vector<uint8_t>& out, std::string* error) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file) return fail(error, "file open failed");
@@ -130,11 +129,11 @@ bool path_is_beneath(std::wstring_view root, std::wstring_view path) {
     return path[root.size()] == L'\\' || path[root.size()] == L'/';
 }
 
-bool read_beneath_root(const std::string& root, const fs::path& relative,
+bool read_beneath_root(const fs::path& root, const fs::path& relative,
                        uint64_t max_file_bytes, std::vector<uint8_t>& out,
                        std::string* error) {
     std::error_code ec;
-    const fs::path canonical_root = fs::canonical(fs::path(root), ec);
+    const fs::path canonical_root = fs::canonical(root, ec);
     if (ec || !fs::is_directory(canonical_root, ec) || ec)
         return fail(error, "root canonicalization failed");
 
@@ -236,7 +235,7 @@ int close_on_exec_flag() {
 #endif
 }
 
-bool read_beneath_root(const std::string& root, const fs::path& relative,
+bool read_beneath_root(const fs::path& root, const fs::path& relative,
                        uint64_t max_file_bytes, std::vector<uint8_t>& out,
                        std::string* error) {
 #ifndef O_NOFOLLOW
@@ -244,7 +243,7 @@ bool read_beneath_root(const std::string& root, const fs::path& relative,
     return fail(error, "configured-root loading requires O_NOFOLLOW support");
 #else
     std::error_code ec;
-    const fs::path canonical_root = fs::canonical(fs::path(root), ec);
+    const fs::path canonical_root = fs::canonical(root, ec);
     if (ec || !fs::is_directory(canonical_root, ec) || ec)
         return fail(error, "root canonicalization failed");
 
@@ -301,11 +300,20 @@ bool read_beneath_root(const std::string& root, const fs::path& relative,
 } // namespace
 
 FileSystemResourceLoader::FileSystemResourceLoader(std::string root,
-                                                   uint64_t    max_file_bytes)
+                                                   uint64_t max_file_bytes)
     : root_(std::move(root)), max_file_bytes_(max_file_bytes) {}
 
 std::vector<uint8_t> FileSystemResourceLoader::fetch(std::string_view path,
                                                     std::string*     error) {
+    return fetch_encoded(path, error, false);
+}
+
+std::vector<uint8_t> FileSystemResourceLoader::fetch_utf8(std::string_view path, std::string* error) {
+    return fetch_encoded(path, error, true);
+}
+
+std::vector<uint8_t> FileSystemResourceLoader::fetch_encoded(std::string_view path,
+                                                            std::string* error, bool utf8) {
     if (error) error->clear();
     if (path.empty()) {
         if (error) *error = "FileSystemResourceLoader: path is empty";
@@ -316,16 +324,26 @@ std::vector<uint8_t> FileSystemResourceLoader::fetch(std::string_view path,
         return {};
     }
 
-    std::vector<uint8_t> bytes;
-    if (root_.empty()) {
-        if (!read_unrestricted(std::string(path), max_file_bytes_, bytes, error)) return {};
+    const auto decode = [&](std::string_view value) {
+        if (utf8)
+            return fs::path(std::u8string(value.begin(), value.end()));
+        return fs::path(value);
+    };
+    try {
+        const auto decoded = decode(path);
+        std::vector<uint8_t> bytes;
+        if (root_.empty()) {
+            if (!read_unrestricted(decoded, max_file_bytes_, bytes, error)) return {};
+            return bytes;
+        }
+        fs::path relative;
+        if (!normalized_relative_path(path, decoded, relative, error)) return {};
+        if (!read_beneath_root(decode(root_), relative, max_file_bytes_, bytes, error)) return {};
         return bytes;
+    } catch (const fs::filesystem_error&) {
+        if (error) *error = "FileSystemResourceLoader: invalid filesystem path";
+        return {};
     }
-
-    fs::path relative;
-    if (!normalized_relative_path(path, relative, error)) return {};
-    if (!read_beneath_root(root_, relative, max_file_bytes_, bytes, error)) return {};
-    return bytes;
 }
 
 } // namespace pictor

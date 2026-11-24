@@ -50,6 +50,7 @@
     { "glob": "src/core/*", "layer": "domain-logic" },
     { "glob": "src/culling/*", "layer": "domain-logic" },
     { "glob": "src/data/*", "layer": "domain-logic" },
+    { "glob": "src/data/model_import/*", "layer": "domain-logic" },
     { "glob": "src/decal/*", "layer": "domain-logic" },
     { "glob": "src/xr/*", "layer": "domain-logic" },
     { "glob": "src/gi/*", "layer": "domain-logic" },
@@ -76,6 +77,7 @@
     { "glob": "third_party/stb/*", "layer": "infrastructure" },
 
     { "glob": "spec/interface/anatomia/domains/*", "layer": "shared" },
+    { "glob": "contracts/*", "layer": "shared" },
     { "glob": "tests/*", "layer": "shared" }
   ],
 

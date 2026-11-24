@@ -1,5 +1,6 @@
 ﻿#include "pictor/data/model_data_handler.h"
 #include "pictor/animation/fbx_importer.h"
+#include "model_import/model_import_internal.h"
 #include "pictor/animation/fbx_scene.h"
 #include <algorithm>
 #include <cstring>
@@ -90,6 +91,7 @@ SkinMeshHandle ModelDataHandler::register_skin_mesh(const SkinMeshDescriptor& de
     entry.skin_weights = desc.skin_weights;
     entry.morph_target_names = desc.morph_target_names;
     entry.morph_deltas = desc.morph_deltas;
+    entry.material_slot = desc.material_slot;
 
     // Register the underlying vertex/index data with VertexDataUploader
     MeshDataDescriptor mesh_desc;
@@ -283,23 +285,7 @@ ModelDataHandler::Stats ModelDataHandler::get_stats() const {
 // ============================================================
 
 ModelFormat ModelDataHandler::detect_format(const std::string& path) {
-    auto dot = path.rfind('.');
-    if (dot == std::string::npos) return ModelFormat::UNKNOWN;
-
-    std::string ext = path.substr(dot + 1);
-    // Convert to lowercase
-    for (auto& c : ext) {
-        if (c >= 'A' && c <= 'Z') c += 32;
-    }
-
-    if (ext == "fbx")                 return ModelFormat::FBX;
-    if (ext == "obj")                 return ModelFormat::OBJ;
-    if (ext == "pmx")                 return ModelFormat::MMD_PMX;
-    if (ext == "pmd")                 return ModelFormat::MMD_PMD;
-    if (ext == "gltf")                return ModelFormat::GLTF;
-    if (ext == "glb")                 return ModelFormat::GLB;
-    if (ext == "dae")                 return ModelFormat::COLLADA;
-    return ModelFormat::UNKNOWN;
+    return model_import::detect_file_format(path);
 }
 
 ModelFormat ModelDataHandler::detect_format(const uint8_t* data, size_t size) {
@@ -345,6 +331,23 @@ std::string derive_model_name_from_path(const std::string& path) {
 }
 
 } // namespace
+
+ModelHandle ModelDataHandler::load_model_from_file(const std::string& path) {
+    if (detect_format(path) == ModelFormat::FBX) return load_model_from_fbx(path);
+    last_load_error_.clear();
+    ModelImportResult result;
+    try {
+        result = ModelImporter{}.import_file(std::filesystem::path(path));
+    } catch (const std::filesystem::filesystem_error&) {
+        last_load_error_ = "invalid model file path";
+        return INVALID_MODEL;
+    }
+    if (!result.success) {
+        last_load_error_ = result.error_message;
+        return INVALID_MODEL;
+    }
+    return register_model(result.to_model_descriptor(derive_model_name_from_path(path)));
+}
 
 ModelHandle ModelDataHandler::load_model_from_fbx(const std::string& path) {
     last_load_error_.clear();

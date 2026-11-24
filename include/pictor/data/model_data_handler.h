@@ -52,6 +52,9 @@ public:
     /// Load and register an FBX file. Returns INVALID_MODEL on failure.
     /// Error message is available via last_load_error().
     ModelHandle load_model_from_fbx(const std::string& path);
+
+    /// Load a file by its format and register its geometry.
+    ModelHandle load_model_from_file(const std::string& path);
     /// Load and register an FBX from memory.
     ModelHandle load_model_from_fbx_memory(const uint8_t* data, size_t size,
                                             const std::string& name);

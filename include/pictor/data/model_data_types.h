@@ -71,6 +71,8 @@ struct SkinMeshDescriptor {
 
     /// Morph target vertex deltas (morph_count * vertex_count * 3 floats)
     std::vector<float> morph_deltas;
+    /// Index into ModelDescriptor::material_slots for a single-material part.
+    size_t material_slot = std::numeric_limits<size_t>::max();
 };
 
 // ============================================================
@@ -123,6 +125,7 @@ struct SkinMeshEntry {
     std::vector<SkinWeight>  skin_weights;
     std::vector<std::string> morph_target_names;
     std::vector<float>       morph_deltas;
+    size_t material_slot = std::numeric_limits<size_t>::max();
 };
 
 // ============================================================
