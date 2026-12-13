@@ -38,6 +38,14 @@ struct PartitionCell {
     std::vector<uint32_t>  object_indices; // Indices into the pool
 };
 
+/// Squared distance from a point to the closest point of an AABB (0 inside).
+inline float point_aabb_distance_sq(const float3& p, const AABB& b) {
+    const float dx = p.x < b.min.x ? b.min.x - p.x : (p.x > b.max.x ? p.x - b.max.x : 0.0f);
+    const float dy = p.y < b.min.y ? b.min.y - p.y : (p.y > b.max.y ? p.y - b.max.y : 0.0f);
+    const float dz = p.z < b.min.z ? b.min.z - p.z : (p.z > b.max.z ? p.z - b.max.z : 0.0f);
+    return dx * dx + dy * dy + dz * dz;
+}
+
 /// Spatial partition grid for broad-phase culling.
 class WorldPartition {
 public:
@@ -64,6 +72,19 @@ public:
     uint32_t query_frustum(const Frustum& frustum,
                            const PartitionCell** out_cells,
                            uint32_t max_cells) const;
+
+    /// Distance query: cells whose bounds lie within `radius` of `center`
+    /// (point-to-AABB squared distance <= radius^2). A negative or
+    /// non-finite radius / center returns 0 cells.
+    uint32_t query_radius(const float3& center, float radius,
+                          const PartitionCell** out_cells,
+                          uint32_t max_cells) const;
+
+    /// query_radius restricted to cells that also intersect `frustum`.
+    uint32_t query_frustum_radius(const Frustum& frustum,
+                                  const float3& center, float radius,
+                                  const PartitionCell** out_cells,
+                                  uint32_t max_cells) const;
 
     /// Compute cell key from world position.
     CellKey cell_key_from_position(const float3& pos) const;

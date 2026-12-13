@@ -27,8 +27,9 @@ ModelFormat detect_file_format(std::string_view path) {
     return ModelFormat::UNKNOWN;
 }
 
-std::vector<uint8_t> Source::fetch(std::string_view path) {
-    FileSystemResourceLoader bounded(root_, max_asset_bytes - bytes_);
+std::vector<uint8_t> Source::fetch_from(const std::string& root, std::string_view path) {
+    if (root.empty()) invalid("model source root is not configured");
+    FileSystemResourceLoader bounded(root, max_asset_bytes - bytes_);
     std::string error;
     auto bytes = bounded.fetch_utf8(path, &error);
     if (!error.empty()) invalid(error);

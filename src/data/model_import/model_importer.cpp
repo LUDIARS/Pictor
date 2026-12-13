@@ -30,13 +30,30 @@ ModelDescriptor ModelImportResult::to_model_descriptor(const std::string& name) 
     return descriptor;
 }
 
+namespace {
+
+template <class Load>
+ModelImportResult guarded_import(ModelFormat format, Load&& load) {
+    ModelImportResult failure;
+    failure.format = format;
+    try {
+        return load(failure);
+    } catch (const std::runtime_error& error) {
+        failure.error_message = error.what();
+    } catch (const std::bad_alloc&) {
+        failure.error_message = "model import allocation failed";
+    }
+    return failure;
+}
+
+} // namespace
+
 ModelImportResult ModelImporter::import_file(const std::filesystem::path& path) const {
     using namespace model_import;
     static constexpr std::pair<ModelFormat, decltype(&load_obj)> registry[] = {
         {ModelFormat::OBJ, load_obj}, {ModelFormat::GLTF, load_gltf}, {ModelFormat::GLB, load_gltf}
     };
-    ModelImportResult failure;
-    try {
+    return guarded_import(ModelFormat::UNKNOWN, [&](ModelImportResult& failure) {
         const auto filename = path_string(path.filename());
         failure.format = detect_file_format(filename);
         const auto loader = std::find_if(std::begin(registry), std::end(registry), [&](const auto& entry) {
@@ -46,12 +63,31 @@ ModelImportResult ModelImporter::import_file(const std::filesystem::path& path) 
         Source source(path.has_parent_path() ? path_string(path.parent_path()) : ".");
         const auto content = source.fetch(filename);
         return loader->second(source, content, failure.format);
-    } catch (const std::runtime_error& error) {
-        failure.error_message = error.what();
-    } catch (const std::bad_alloc&) {
-        failure.error_message = "model import allocation failed";
+    });
+}
+
+ModelImportResult ModelImporter::import_cell(const std::filesystem::path& pack_root,
+                                             const std::filesystem::path& filename) const {
+    using namespace model_import;
+    return guarded_import(ModelFormat::GLB, [&](ModelImportResult&) {
+        const auto name = path_string(filename);
+        if (!is_safe_cell_filename(name)) invalid("unsafe cell filename (expected a single .glb name)");
+        const auto root = pack_root.empty() ? std::filesystem::path(".") : pack_root;
+        Source source(path_string(root / "cells"));
+        source.enable_cell_images(path_string(root / "shared"));
+        const auto content = source.fetch(name);
+        return load_gltf(source, content, ModelFormat::GLB);
+    });
+}
+
+bool ModelImporter::is_safe_cell_filename(std::string_view filename) {
+    constexpr std::string_view extension = ".glb";
+    if (filename.size() <= extension.size() || filename.size() > 255) return false;
+    for (const char ch : filename) {
+        if (static_cast<unsigned char>(ch) < 32 || ch == '/' || ch == '\\' || ch == ':') return false;
     }
-    return failure;
+    if (filename.front() == '.') return false;
+    return model_import::detect_file_format(filename) == ModelFormat::GLB;
 }
 
 } // namespace pictor

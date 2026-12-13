@@ -209,6 +209,9 @@ add_library(pictor STATIC
     src/data/model_import/gltf_geometry.cpp
     src/data/model_import/gltf_materials.cpp
     src/data/model_import/gltf_transform.cpp
+    # World Partition cell streaming (uses ModelImporter, so it lives in pictor)
+    src/culling/world_partition_manifest.cpp
+    src/culling/world_partition_stream.cpp
     src/animation/fbx_document.cpp
     src/animation/fbx_scene.cpp
     src/animation/bvh_importer.cpp

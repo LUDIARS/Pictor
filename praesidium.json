@@ -12,7 +12,11 @@
     {"file":"src/data/model_import/gltf_geometry.cpp","standard":"c++20","includes":["include"]},
     {"file":"src/data/model_import/gltf_materials.cpp","standard":"c++20","includes":["include"]},
     {"file":"src/data/model_import/gltf_transform.cpp","standard":"c++20","includes":["include"]},
-    {"file":"tests/unit_model_import_test.cpp","standard":"c++20","includes":["include"]}
+    {"file":"tests/unit_model_import_test.cpp","standard":"c++20","includes":["include"]},
+    {"file":"src/culling/world_partition.cpp","standard":"c++20","includes":["include"]},
+    {"file":"src/culling/world_partition_manifest.cpp","standard":"c++20","includes":["include"]},
+    {"file":"src/culling/world_partition_stream.cpp","standard":"c++20","includes":["include"]},
+    {"file":"tests/unit_world_partition_stream_test.cpp","standard":"c++20","includes":["include"]}
   ],
   "web": []
 }

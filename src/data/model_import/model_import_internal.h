@@ -36,14 +36,23 @@ inline std::string_view text_view(std::span<const uint8_t> bytes) {
     return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
+/// Bounded reader for one import. A cell import also has a shared root
+/// (`pack_root/shared`) and fetches external image bytes; both roots draw on
+/// the same byte budget.
 class Source {
 public:
     explicit Source(std::string root) : root_(std::move(root)) {}
-    std::vector<uint8_t> fetch(std::string_view path);
+    std::vector<uint8_t> fetch(std::string_view path) { return fetch_from(root_, path); }
     void charge_bytes(size_t bytes) { charge(bytes_, bytes, max_asset_bytes, "model byte budget exceeded"); }
 
+    void enable_cell_images(std::string shared_root) { shared_root_ = std::move(shared_root); }
+    bool fetches_images() const { return !shared_root_.empty(); }
+    std::vector<uint8_t> fetch_shared(std::string_view path) { return fetch_from(shared_root_, path); }
+
 private:
+    std::vector<uint8_t> fetch_from(const std::string& root, std::string_view path);
     std::string root_;
+    std::string shared_root_;
     size_t bytes_ = 0;
 };
 

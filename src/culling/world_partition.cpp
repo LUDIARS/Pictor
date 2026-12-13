@@ -117,6 +117,43 @@ uint32_t WorldPartition::query_frustum(const Frustum& frustum,
     return count;
 }
 
+namespace {
+
+bool valid_radius_query(const float3& center, float radius) {
+    return std::isfinite(center.x) && std::isfinite(center.y) && std::isfinite(center.z) &&
+           std::isfinite(radius) && radius >= 0.0f;
+}
+
+} // namespace
+
+uint32_t WorldPartition::query_radius(const float3& center, float radius,
+                                      const PartitionCell** out_cells,
+                                      uint32_t max_cells) const {
+    if (!out_cells || !valid_radius_query(center, radius)) return 0;
+    const float radius_sq = radius * radius;
+    uint32_t count = 0;
+    for (auto& [key, cell] : cells_) {
+        if (count >= max_cells) break;
+        if (point_aabb_distance_sq(center, cell.bounds) <= radius_sq) out_cells[count++] = &cell;
+    }
+    return count;
+}
+
+uint32_t WorldPartition::query_frustum_radius(const Frustum& frustum,
+                                              const float3& center, float radius,
+                                              const PartitionCell** out_cells,
+                                              uint32_t max_cells) const {
+    if (!out_cells || !valid_radius_query(center, radius)) return 0;
+    const float radius_sq = radius * radius;
+    uint32_t count = 0;
+    for (auto& [key, cell] : cells_) {
+        if (count >= max_cells) break;
+        if (point_aabb_distance_sq(center, cell.bounds) <= radius_sq && frustum.test_aabb(cell.bounds))
+            out_cells[count++] = &cell;
+    }
+    return count;
+}
+
 CellKey WorldPartition::cell_key_from_position(const float3& pos) const {
     int32_t ix, iy, iz;
     position_to_indices(pos, ix, iy, iz);

@@ -40,6 +40,7 @@ public:
     pictor::ModelImportResult import(std::string_view filename) const {
         return pictor::ModelImporter{}.import_file(root_ / filename);
     }
+    const fs::path& root() const { return root_; }
 private:
     fs::path root_;
 };
@@ -175,6 +176,12 @@ void check_gltf(const Fixtures& files, std::string_view name, pictor::ModelForma
     check(material.name == "color" && material.base_color[0] == 0.5f &&
           texture.reference == "colors base.png" && result.textures[1].mime_type == "image/png" &&
           result.textures[1].encoded_bytes.size() == 8, "glTF material and images");
+    check(material.metallic == 1 && material.roughness == 1 && !material.metallic_roughness_texture &&
+          !material.bump_texture && material.normal_scale == 1 && material.occlusion_strength == 1 &&
+          material.emissive_factor == std::array<float, 3>{0, 0, 0} && material.emissive_strength == 1 &&
+          material.alpha_mode == pictor::MaterialAlphaMode{} && material.alpha_cutoff == 0.5f &&
+          !material.double_sided && material.clearcoat == 0 && material.clearcoat_roughness == 0,
+          "glTF PBR defaults");
 }
 
 std::string replace(std::string text, std::string_view from, std::string_view to) {
@@ -253,6 +260,93 @@ void test_gltf(const Fixtures& files) {
     reject(files, "invalid.glb", "declared length mismatch");
 }
 
+void test_gltf_pbr(const Fixtures& files) {
+    files.write("mesh.bin", triangle());
+    const auto base = json("mesh.bin");
+    constexpr std::string_view material_tail = "\"baseColorTexture\":{\"index\":1}}}]";
+    const auto pbr = replace(base, material_tail,
+        R"("baseColorTexture":{"index":1},"metallicFactor":0.25,"roughnessFactor":0.75,)"
+        R"("metallicRoughnessTexture":{"index":0}},"normalTexture":{"index":0,"scale":0.5},)"
+        R"("occlusionTexture":{"index":1,"strength":0.25},"emissiveFactor":[1,0.5,0],)"
+        R"("emissiveTexture":{"index":0},"alphaMode":"MASK","alphaCutoff":0.3,"doubleSided":true,)"
+        R"("extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":4},)"
+        R"("KHR_materials_clearcoat":{"clearcoatFactor":0.8,"clearcoatRoughnessFactor":0.1}}}])");
+    files.write("pbr.gltf", pbr);
+    const auto result = files.import("pbr.gltf");
+    check(result.success, result.error_message);
+    const auto& m = result.materials.at(result.parts.at(0).material_slot);
+    check(m.metallic == 0.25f && m.roughness == 0.75f && m.metallic_roughness_texture == 1 &&
+          m.bump_texture == 1 && m.normal_scale == 0.5f && m.occlusion_texture == 0 &&
+          m.occlusion_strength == 0.25f && m.emissive_factor == std::array<float, 3>{1, 0.5f, 0} &&
+          m.emissive_texture == 1 && m.emissive_strength == 4 &&
+          m.alpha_mode == pictor::MaterialAlphaMode::MASK && m.alpha_cutoff == 0.3f && m.double_sided &&
+          m.clearcoat == 0.8f && m.clearcoat_roughness == 0.1f, "glTF PBR material fields");
+
+    files.write("blend.gltf", replace(pbr, "\"MASK\"", "\"BLEND\""));
+    const auto blend = files.import("blend.gltf");
+    check(blend.success && blend.materials[0].alpha_mode == pictor::MaterialAlphaMode::BLEND, "glTF BLEND");
+    files.write("uv1.gltf", replace(pbr, "\"index\":1,\"strength\"", "\"index\":1,\"texCoord\":1,\"strength\""));
+    const auto uv1 = files.import("uv1.gltf");
+    check(uv1.success && !uv1.materials[0].occlusion_texture && uv1.diagnostics.size() == 1,
+          "glTF non-zero texCoord omitted with a diagnostic");
+
+    files.write("invalid.gltf", replace(pbr, "\"MASK\"", "\"CUTOUT\""));
+    reject(files, "invalid.gltf", "unknown glTF alphaMode");
+    files.write("invalid.gltf", replace(pbr, "\"alphaCutoff\":0.3", "\"alphaCutoff\":-1"));
+    reject(files, "invalid.gltf", "alphaCutoff out of range");
+    files.write("invalid.gltf", replace(pbr, "\"emissiveStrength\":4", "\"emissiveStrength\":-0.5"));
+    reject(files, "invalid.gltf", "emissiveStrength out of range");
+    files.write("invalid.gltf", replace(pbr, "\"metallicFactor\":0.25", "\"metallicFactor\":1.5"));
+    reject(files, "invalid.gltf", "metallicFactor out of range");
+    files.write("invalid.gltf", replace(pbr, "\"clearcoatFactor\":0.8", "\"clearcoatFactor\":2"));
+    reject(files, "invalid.gltf", "clearcoatFactor out of range");
+    files.write("invalid.gltf", replace(pbr, "[1,0.5,0]", "[1,0.5]"));
+    reject(files, "invalid.gltf", "emissiveFactor");
+    files.write("invalid.gltf", replace(pbr, "\"doubleSided\":true", "\"doubleSided\":1"));
+    reject(files, "invalid.gltf", "boolean");
+}
+
+void test_import_cell(const Fixtures& files) {
+    const auto pack = files.root() / "pack";
+    fs::create_directories(pack / "cells");
+    fs::create_directories(pack / "shared" / "tex");
+    files.write("pack/shared/tex/facade.png", Bytes{1, 2});
+    files.write("pack/cells/local.png", Bytes{3});
+    files.write("pack/secret.png", Bytes{9});
+    auto cell_json = replace(json({}), "{\"uri\":\"colors%20base.png\"}",
+                             "{\"uri\":\"../shared/tex/facade.png\",\"mimeType\":\"image/png\"}");
+    cell_json = replace(cell_json, "{\"uri\":\"data:image/png;base64,iVBORw0KGgo=\"}", "{\"uri\":\"local.png\"}");
+    files.write("pack/cells/c_0_0_0.glb", glb(cell_json, triangle()));
+
+    const pictor::ModelImporter importer;
+    const auto cell = importer.import_cell(pack, "c_0_0_0.glb");
+    check(cell.success, cell.error_message);
+    check(cell.format == pictor::ModelFormat::GLB && cell.parts.size() == 1 &&
+          cell.textures.at(0).reference == "../shared/tex/facade.png" &&
+          cell.textures[0].encoded_bytes == Bytes{1, 2} && cell.textures[0].mime_type == "image/png" &&
+          cell.textures.at(1).reference == "local.png" && cell.textures[1].encoded_bytes == Bytes{3},
+          "cell shared and local image resolution");
+
+    for (const auto* name : {"../c_0_0_0.glb", "sub/c_0_0_0.glb", "sub\\c_0_0_0.glb", "c_0_0_0.gltf",
+                             ".glb", "..", "C:c_0_0_0.glb"}) {
+        const auto rejected = importer.import_cell(pack, name);
+        check(!rejected.success && rejected.error_message.find("unsafe cell filename") != std::string::npos,
+              "cell filename traversal rejected: " + std::string(name));
+    }
+    check(pictor::ModelImporter::is_safe_cell_filename("c_0_0_0.GLB"), "cell filename extension case");
+
+    for (const auto* uri : {"../../secret.png", "../shared/../secret.png", "../secret.png"}) {
+        files.write("pack/cells/bad.glb", glb(replace(cell_json, "local.png", uri), triangle()));
+        const auto rejected = importer.import_cell(pack, "bad.glb");
+        check(!rejected.success && rejected.error_message.find("escapes") != std::string::npos,
+              "cell image traversal rejected: " + std::string(uri) + " -> " + rejected.error_message);
+    }
+    // import_file keeps references without fetching external images.
+    files.write("pack/cells/plain.glb", glb(replace(cell_json, "../shared/tex/facade.png", "local.png"), triangle()));
+    const auto plain = importer.import_file(pack / "cells" / "plain.glb");
+    check(plain.success && plain.textures.at(1).encoded_bytes.empty(), "import_file image references unchanged");
+}
+
 } // namespace
 
 int main() {
@@ -260,6 +354,8 @@ int main() {
         const Fixtures files;
         test_obj(files);
         test_gltf(files);
+        test_gltf_pbr(files);
+        test_import_cell(files);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
