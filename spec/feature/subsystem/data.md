@@ -32,6 +32,27 @@ ModelHandle load_model_from_fbx_memory(const uint8_t*, size_t, const std::string
 std::shared_ptr<FBXScene> get_fbx_scene(ModelHandle) const;
 ```
 
+## ModelImporter (model_importer.h) — 静的モデルの CPU import
+
+`import_file(path)` は OBJ/MTL と glTF/GLB を `ModelImportResult` (parts / materials / textures) に変換する。
+`import_cell(pack_root, filename)` はセルパッケージ用 (仕様は [culling.md](culling.md#modelimporterimport_cell-datamodel_importerh))。
+
+`ImportedModelMaterial` の glTF 2.0 フィールド (既定値は glTF 準拠、OBJ/MTL は従来の項目のみ設定):
+
+| フィールド | glTF の出所 | 検証 |
+|---|---|---|
+| `base_color` / `base_color_texture` | `pbrMetallicRoughness.baseColorFactor` / `baseColorTexture` | 各 [0,1]、texCoord 0 必須 |
+| `metallic` / `roughness` / `metallic_roughness_texture` | `metallicFactor` / `roughnessFactor` / `metallicRoughnessTexture` | [0,1] |
+| `bump_texture` / `normal_scale` | `normalTexture` / `.scale` | 有限値 |
+| `occlusion_texture` / `occlusion_strength` | `occlusionTexture` / `.strength` | [0,1] |
+| `emissive_factor` / `emissive_texture` | `emissiveFactor` / `emissiveTexture` | 3 要素、各 [0,1] |
+| `emissive_strength` | `KHR_materials_emissive_strength.emissiveStrength` | 有限値かつ >= 0 |
+| `alpha_mode` / `alpha_cutoff` / `double_sided` | `alphaMode` / `alphaCutoff` / `doubleSided` | `OPAQUE`/`MASK`/`BLEND` 以外は拒否、cutoff >= 0、bool |
+| `clearcoat` / `clearcoat_roughness` | `KHR_materials_clearcoat.clearcoatFactor` / `clearcoatRoughnessFactor` | [0,1] |
+
+テクスチャ index は `textures` (画像) の添字。取り込む UV は TEXCOORD_0 のみで、base color 以外の
+スロットが別の texCoord を指す場合はそのスロットを省き `diagnostics` に記録する。
+
 ## レイアウト
 
 - 各レジストリは flat `std::vector<Entry>` + `unordered_map<name, Handle>` の名前引き、削除は swap-and-pop

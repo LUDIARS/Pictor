@@ -13,6 +13,7 @@ option(PICTOR_BUILD_DEMO          "Build all demo applications"      ON)
 option(PICTOR_BUILD_TOOLS         "Build developer tool targets (feature selector etc.)" OFF)
 option(PICTOR_BUILD_POLYNOMIAL_SDK "Build/install the native polynomial demo adapter" OFF)
 option(PICTOR_BUILD_TESTS         "Build the headless test suite (CTest)"   ON)
+option(PICTOR_OBSERVE_MODEL_IMPORT_CONTRACTS "Observe model import contracts in test builds" OFF)
 option(PICTOR_ENABLE_PROFILER     "Enable built-in profiler"        ON)
 option(PICTOR_USE_LARGE_PAGES     "Enable large page support"       OFF)
 option(PICTOR_BUILD_WEBGL         "Build WebGL2 backend (Emscripten)" OFF)
@@ -212,6 +213,18 @@ add_library(pictor STATIC
     src/animation/ik_solver.cpp
     src/animation/motion_estimator.cpp
     src/animation/fbx_importer.cpp
+    src/data/model_import/model_importer.cpp
+    src/data/model_import/model_source.cpp
+    src/data/model_import/obj_import.cpp
+    src/data/model_import/mtl_import.cpp
+    src/data/model_import/gltf_import.cpp
+    src/data/model_import/gltf_data.cpp
+    src/data/model_import/gltf_geometry.cpp
+    src/data/model_import/gltf_materials.cpp
+    src/data/model_import/gltf_transform.cpp
+    # World Partition cell streaming (uses ModelImporter, so it lives in pictor)
+    src/culling/world_partition_manifest.cpp
+    src/culling/world_partition_stream.cpp
     src/animation/fbx_document.cpp
     src/animation/fbx_scene.cpp
     src/animation/bvh_importer.cpp
@@ -266,6 +279,16 @@ target_include_directories(pictor PUBLIC
 
 # 方式非依存部。PICTOR_HAS_RHI もここから伝播する。
 target_link_libraries(pictor PUBLIC pictor_core)
+
+if(PICTOR_OBSERVE_MODEL_IMPORT_CONTRACTS)
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.build/augur-model-import-runtime.hpp")
+        message(FATAL_ERROR "Run augur contracts runtime sync --project . before building with model import contract observation")
+    endif()
+    set_source_files_properties(
+        src/data/model_import/obj_import.cpp
+        src/data/model_import/gltf_import.cpp
+        PROPERTIES COMPILE_DEFINITIONS PICTOR_OBSERVE_MODEL_IMPORT_CONTRACTS=1)
+endif()
 
 if(Vulkan_FOUND)
     target_compile_definitions(pictor PUBLIC PICTOR_HAS_VULKAN=1)
