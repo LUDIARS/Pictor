@@ -40,6 +40,7 @@ private:
     std::string group_;
     size_t vertex_count_ = 0;
     size_t index_count_ = 0;
+    size_t name_bytes_ = 0;
 };
 
 void ObjGeometry::flush() {
@@ -49,7 +50,7 @@ void ObjGeometry::flush() {
     if (part_.name.empty()) part_.name = "mesh";
     part_.name += "/" + std::to_string(result_.parts.size());
     const auto slot = part_.material_slot;
-    finish_part(result_, std::move(part_));
+    finish_part(result_, std::move(part_), name_bytes_);
     part_ = {};
     part_.material_slot = slot;
     vertices_.clear();

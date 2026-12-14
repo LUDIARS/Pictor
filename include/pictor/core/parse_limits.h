@@ -50,4 +50,22 @@ inline constexpr std::size_t kMaxFbxDocumentBytes = std::size_t{2} << 30;
 // ノード + プロパティの数。
 inline constexpr std::size_t kMaxFbxElements = std::size_t{8} << 20;
 
+// ---- 静的モデルの import (OBJ / MTL / glTF / GLB、 src/data/model_import) ----
+// 1 回の import (ModelImporter::import_file / import_cell) の上限。 値の根拠は
+// spec/plan/2026-11-11-lorica-adoption.md §7。
+
+// 読む全ファイル (本体 + .bin + MTL + セルの画像) と data URI の展開の合計バイト。
+// main (1f73de5) の model_import が決めていた値 (128 MiB) をそのまま移した。
+inline constexpr std::size_t kMaxModelImportBytes = std::size_t{128} << 20;
+// 開くファイルの数 (本体を含む)。 glTF の exporter は .bin を 1 つ書くのが普通で、
+// セルのテクスチャも数十〜数百枚。 小さなファイルを何万回も開かせる入力を止める。
+inline constexpr std::size_t kMaxModelImportFiles = 4096;
+// 結果の部品名 (ImportedModelPart::name) の合計バイト。 部品名はメッシュ名・
+// オブジェクト名 (各 4096 バイトまで) の写しなので、 同じ長い名前を 16384 部品へ
+// 写させると小さな入力から 64〜128 MiB になる。 JSON の入力上限と同じ 16 MiB。
+inline constexpr std::size_t kMaxModelImportNameBytes = std::size_t{16} << 20;
+// glTF の buffers の数。 buffer は参照されなくても全部読む (外部ファイルまたは
+// data URI) ので、 開くファイルの数と同じ値で数を切る。
+inline constexpr std::size_t kMaxGltfBuffers = kMaxModelImportFiles;
+
 } // namespace pictor::parse_limits

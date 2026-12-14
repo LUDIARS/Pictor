@@ -12,6 +12,15 @@
     },
     {
       "pathPattern": "(^|/)tests/unit_input_bounds_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)src/data/model_import/[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)contracts/(?:gltf|obj)_import\\.contract\\.hpp$"
+    },
+    {
+      "pathPattern": "(^|/)tests/unit_model_import_test\\.cpp$"
     }
   ]
 }

@@ -215,3 +215,20 @@ FORTIFY の設定が違うこと、`cmake/PictorLorica.cmake` とこの文書の
 
 - Revisor の Praesidium の文字列の規則 `native.unbounded-copy` (呼び出しの形の `strcpy(` を探す) に `lorica_applied_tu_test.cpp` の probe の 2 行 (未評価の `decltype` と宣言で、呼んではいない) が当たっていたので、名前を `PICTOR_LORICA_PROBE_UNSAFE_NAME(str, cpy)` で綴り、使い終わったら `#undef` する形にした (Praesidium は緩めない。Ergo と同じ書き方)。
 - 直した後の検査: `a6b84d7` からこの PR が足した・変えた C/C++ のファイル全体で指摘 0 件 (テスト以外で当たる行は直す前から 0 件)。probe の確かめる内容は変えていない。強制 include を外すと従来どおり落ちることも確かめた。
+
+## 7. main の取り込み (2026-12-14、main `1f73de5`)
+
+- `git merge origin/main` (merge commit)。衝突は `.anatomia/layers.json` の 1 か所 (main の `contracts/*` とこの PR の `tests/fuzz/*`・`tests/lorica_applied/*` を両方残した)。main はワークフローを変えていない。
+- main で増えたビルド単位はテスト 2 本 (`unit_model_import_test` `unit_world_partition_stream_test`)。新しいソースは既存の `pictor` に入るので、Lorica の適用は全部 `pictor_lorica_apply_all()` を通る (Pictor の target 70、未適用 0、EXTENDED 0)。unsafe API の拒否で落ちる呼び出しは無かった。
+- 新しい入力の経路: OBJ / MTL / glTF / GLB の import (`src/data/model_import/`) と World Partition のマニフェスト (`src/culling/world_partition_manifest.cpp`)。main 側に既にあるもの: 読む全ファイルと data URI の合計 128 MiB (ルート外の拒否つき)、頂点 2M・インデックス 6M・部品 16384・ノード 16384・深さ 128、アクセサーとバッファービューの範囲 (桁あふれしない形)・ゼロストライドの拒否・インデックスの範囲、JSON の 16 MiB・値 100,000 個。足したもの (値は `parse_limits.h` とマニフェストの実装):
+
+| 経路 | 足した上限 | 値と理由 |
+| --- | --- | --- |
+| model import 全体 | 開くファイルの数 (`lorica::input_budget`、本体を含む) | 4096。小さなファイルを何万回も開かせる入力を止める |
+| model import 全体 | 部品名の合計バイト | 16 MiB (JSON の上限と同じ)。4096 バイトの名前を 16384 部品へ写させると 64〜128 MiB になっていた |
+| glTF | buffers の数 | 4096 (開くファイルの数と同じ。buffer は使われなくても全部読む) |
+| World Partition マニフェスト | cell_size 1e-3〜1e12、座標の絶対値 1e12 以下、セルの中心の格子番号 ±(2^20 − 2)、範囲の分割数 2^21 以下 | `WorldPartition` が float から int32 / uint32 へ変える値と 21 bit の cell key に収める (範囲外は未定義の変換・別のセルとの衝突) |
+| World Partition マニフェスト | `kMaxCells` 65536 → 8192 | JSON の値 100,000 個の上限で 1 セル 12 値以上なので 65536 には届かず、main のテスト (`too many cells`) は main でも落ちていた |
+
+- 残り (入れていない): bufferViews・accessors・meshes・scenes の数は JSON の値の上限 (100,000) で切られ、参照されたものだけ処理するので個別の上限は入れていない。`ModelDataHandler::load_model_from_file` と `WorldPartitionStream::load_cell` は上の import を通る。
+- 確認 (GCC 13 Release): 取り込み前 ctest 65/65 → 取り込み後 67/67。

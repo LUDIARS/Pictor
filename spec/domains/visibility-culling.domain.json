@@ -12,6 +12,9 @@
     },
     {
       "pathPattern": "(^|/)tests/unit_culling_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)tests/unit_world_partition_stream_test\\.cpp$"
     }
   ]
 }

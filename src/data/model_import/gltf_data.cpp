@@ -161,6 +161,8 @@ GltfData::GltfData(Source& source, std::span<const uint8_t> bytes, ModelFormat f
     const auto& extensions = array(doc, "extensionsRequired");
     if (!extensions.empty()) invalid("unsupported required glTF extension: " + std::string(string(extensions.front())));
     const auto& buffers = array(doc, "buffers");
+    // Every buffer is read (external file or data URI) whether or not it is used.
+    if (buffers.size() > parse_limits::kMaxGltfBuffers) invalid("too many glTF buffers");
     owned_buffers_.reserve(buffers.size());
     buffers_.reserve(buffers.size());
     for (size_t i = 0; i < buffers.size(); ++i) {

@@ -1,7 +1,10 @@
 #pragma once
 
+#include "pictor/core/parse_limits.h"
 #include "pictor/data/model_importer.h"
 #include "pictor/visus/resource_loader.h"
+
+#include <lorica/input_budget.hpp>
 
 #include <charconv>
 #include <cmath>
@@ -11,7 +14,9 @@
 
 namespace pictor::model_import {
 
-inline constexpr size_t max_asset_bytes = size_t{128} << 20;
+inline constexpr size_t max_asset_bytes = parse_limits::kMaxModelImportBytes;
+inline constexpr size_t max_files = parse_limits::kMaxModelImportFiles;
+inline constexpr size_t max_name_bytes = parse_limits::kMaxModelImportNameBytes;
 inline constexpr size_t max_vertices = 2'000'000;
 inline constexpr size_t max_indices = 6'000'000;
 inline constexpr size_t max_parts = 16'384;
@@ -38,12 +43,15 @@ inline std::string_view text_view(std::span<const uint8_t> bytes) {
 
 /// Bounded reader for one import. A cell import also has a shared root
 /// (`pack_root/shared`) and fetches external image bytes; both roots draw on
-/// the same byte budget.
+/// the same budget: bytes read or decoded (max_asset_bytes) and files opened
+/// (max_files).
 class Source {
 public:
     explicit Source(std::string root) : root_(std::move(root)) {}
     std::vector<uint8_t> fetch(std::string_view path) { return fetch_from(root_, path); }
-    void charge_bytes(size_t bytes) { charge(bytes_, bytes, max_asset_bytes, "model byte budget exceeded"); }
+    void charge_bytes(size_t bytes) {
+        if (!budget_.consume(bytes, 0, 0)) invalid("model byte budget exceeded");
+    }
 
     void enable_cell_images(std::string shared_root) { shared_root_ = std::move(shared_root); }
     bool fetches_images() const { return !shared_root_.empty(); }
@@ -53,7 +61,7 @@ private:
     std::vector<uint8_t> fetch_from(const std::string& root, std::string_view path);
     std::string root_;
     std::string shared_root_;
-    size_t bytes_ = 0;
+    lorica::input_budget budget_{{max_asset_bytes, max_files, max_files, 0}};
 };
 
 std::string relative_reference(std::string_view uri, std::string_view owner = {}, bool uri_encoded = false);
@@ -61,6 +69,8 @@ std::string path_string(const std::filesystem::path& path);
 ModelFormat detect_file_format(std::string_view path);
 ModelImportResult load_obj(Source& source, std::span<const uint8_t> bytes, ModelFormat format);
 ModelImportResult load_gltf(Source& source, std::span<const uint8_t> bytes, ModelFormat format);
-void finish_part(ModelImportResult& result, ImportedModelPart part);
+/// Appends `part` to `result`. `name_bytes` is the importer's running total of
+/// part name bytes, charged against max_name_bytes.
+void finish_part(ModelImportResult& result, ImportedModelPart part, size_t& name_bytes);
 
 } // namespace pictor::model_import

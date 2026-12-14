@@ -16,7 +16,15 @@
     {"file":"src/culling/world_partition.cpp","standard":"c++20","includes":["include"]},
     {"file":"src/culling/world_partition_manifest.cpp","standard":"c++20","includes":["include"]},
     {"file":"src/culling/world_partition_stream.cpp","standard":"c++20","includes":["include"]},
-    {"file":"tests/unit_world_partition_stream_test.cpp","standard":"c++20","includes":["include"]}
+    {"file":"tests/unit_world_partition_stream_test.cpp","standard":"c++20","includes":["include"]},
+    {"file":"src/core/bounded_file.cpp","standard":"c++20","includes":["include"]},
+    {"file":"tests/unit_input_bounds_test.cpp","standard":"c++20","includes":["include","tests"]},
+    {"file":"tests/lorica_applied/lorica_applied_tu_test.cpp","standard":"c++20","includes":["include","tests"]},
+    {"file":"tests/fuzz/fuzz_regression_main.cpp","standard":"c++20","includes":["include","tests"]},
+    {"file":"tests/fuzz/fuzz_fbx_document.cpp","standard":"c++20","includes":["include","tests"]},
+    {"file":"tests/fuzz/fuzz_font_loader.cpp","standard":"c++20","includes":["include","tests"]},
+    {"file":"tests/fuzz/fuzz_visus_json.cpp","standard":"c++20","includes":["include","tests"]},
+    {"file":"tests/fuzz/fuzz_web_mesh_input.cpp","standard":"c++20","includes":["include","tests"]}
   ],
   "web": []
 }

@@ -347,6 +347,94 @@ void test_import_cell(const Fixtures& files) {
     check(plain.success && plain.textures.at(1).encoded_bytes.empty(), "import_file image references unchanged");
 }
 
+// --- Import limits (pictor/core/parse_limits.h: kMaxGltfBuffers 4096,
+//     kMaxModelImportFiles 4096, kMaxModelImportNameBytes 16 MiB) ---
+
+constexpr size_t max_gltf_buffers = 4096;
+constexpr size_t max_model_files = 4096;
+constexpr size_t max_name_bytes = size_t{16} << 20;
+
+std::string limit_gltf(std::string_view buffers, std::string_view meshes, std::string_view nodes) {
+    return std::string(R"({"asset":{"version":"2.0"},"buffers":[)") + std::string(buffers) +
+           R"(],"bufferViews":[{"buffer":0,"byteLength":84,"byteStride":28},)"
+           R"({"buffer":0,"byteOffset":84,"byteLength":6}],)"
+           R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+           R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],"meshes":[)" +
+           std::string(meshes) + R"(],"nodes":[)" + std::string(nodes) + "]}";
+}
+
+std::string limit_mesh(std::string_view name) {
+    return R"({"name":")" + std::string(name) + R"(","primitives":[{"attributes":{"POSITION":0},"indices":1}]})";
+}
+
+void test_gltf_buffer_count(const Fixtures& files) {
+    files.write("mesh.bin", triangle());
+    const auto with_buffers = [](size_t count) {
+        std::string buffers = R"({"byteLength":90,"uri":"mesh.bin"})";
+        for (size_t i = 1; i < count; ++i)
+            buffers += R"(,{"byteLength":3,"uri":"data:application/octet-stream;base64,AAAA"})";
+        return limit_gltf(buffers, limit_mesh("m"), R"({"mesh":0})");
+    };
+    files.write("buffers.gltf", with_buffers(max_gltf_buffers));
+    const auto at_limit = files.import("buffers.gltf");
+    check(at_limit.success, "glTF buffers at the limit: " + at_limit.error_message);
+    files.write("buffers.gltf", with_buffers(max_gltf_buffers + 1));
+    reject(files, "buffers.gltf", "too many glTF buffers");
+}
+
+void test_model_file_count(const Fixtures& files) {
+    fs::create_directory(files.root() / "libraries");
+    // The OBJ itself is one of the files the import opens.
+    for (size_t i = 0; i < max_model_files; ++i)
+        files.write(fs::path("libraries") / ("m" + std::to_string(i) + ".mtl"), std::string_view{});
+    const auto with_libraries = [](size_t count) {
+        std::string text = "mtllib";
+        for (size_t i = 0; i < count; ++i) text += " m" + std::to_string(i) + ".mtl";
+        return text + "\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+    };
+    files.write("libraries/files.obj", with_libraries(max_model_files - 1));
+    const auto at_limit = files.import("libraries/files.obj");
+    check(at_limit.success, "model files at the limit: " + at_limit.error_message);
+    files.write("libraries/files.obj", with_libraries(max_model_files));
+    reject(files, "libraries/files.obj", "too many model files");
+}
+
+void test_part_name_budget(const Fixtures& files) {
+    files.write("mesh.bin", triangle());
+    // Part i of mesh `name` is named "<name>/<i>". Nodes 0..n-1 instance a mesh
+    // with a 4096-byte name; the last node instances a mesh whose name fills
+    // the budget exactly.
+    const std::string long_name(4096, 'b');
+    const auto cost = [](size_t name_size, size_t part) { return name_size + 1 + std::to_string(part).size(); };
+    size_t used = 0;
+    size_t parts = 0;
+    while (used + cost(long_name.size(), parts) + cost(1, parts + 1) <= max_name_bytes)
+        used += cost(long_name.size(), parts++);
+    const size_t filler = max_name_bytes - used - 1 - std::to_string(parts).size();
+    check(filler >= 1 && filler < 4096, "part name fixture sizing");
+    const auto with_filler = [&](size_t filler_size) {
+        std::string nodes;
+        for (size_t i = 0; i < parts; ++i) nodes += R"({"mesh":0},)";
+        nodes += R"({"mesh":1})";
+        return limit_gltf(R"({"byteLength":90,"uri":"mesh.bin"})",
+                          limit_mesh(long_name) + "," + limit_mesh(std::string(filler_size, 'f')), nodes);
+    };
+    files.write("names.gltf", with_filler(filler));
+    const auto at_limit = files.import("names.gltf");
+    check(at_limit.success && at_limit.parts.size() == parts + 1,
+          "part names at the limit: " + at_limit.error_message);
+    files.write("names.gltf", with_filler(filler + 1));
+    reject(files, "names.gltf", "part names exceed the byte budget");
+
+    // The same amplification through OBJ: long object and group names copied
+    // into every part that a material switch starts.
+    std::string obj = "o " + std::string(4096, 'o') + "\ng " + std::string(4096, 'g') + "\n" +
+                      "v 0 0 0\nv 1 0 0\nv 0 1 0\n";
+    for (size_t i = 0; i < 4096; ++i) obj += i % 2 ? "usemtl b\nf 1 2 3\n" : "usemtl a\nf 1 2 3\n";
+    files.write("names.obj", obj);
+    reject(files, "names.obj", "part names exceed the byte budget");
+}
+
 } // namespace
 
 int main() {
@@ -356,6 +444,9 @@ int main() {
         test_gltf(files);
         test_gltf_pbr(files);
         test_import_cell(files);
+        test_gltf_buffer_count(files);
+        test_model_file_count(files);
+        test_part_name_budget(files);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

@@ -92,7 +92,7 @@ void GltfGeometry::primitive(const JsonObject& item, std::string_view name,
     if (normals.mirrored) {
         for (size_t i = 0; i < count; i += 3) std::swap(part.indices[i + 1], part.indices[i + 2]);
     }
-    finish_part(result_, std::move(part));
+    finish_part(result_, std::move(part), name_bytes_);
 }
 
 } // namespace pictor::model_import

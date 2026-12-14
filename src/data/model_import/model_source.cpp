@@ -29,7 +29,8 @@ ModelFormat detect_file_format(std::string_view path) {
 
 std::vector<uint8_t> Source::fetch_from(const std::string& root, std::string_view path) {
     if (root.empty()) invalid("model source root is not configured");
-    FileSystemResourceLoader bounded(root, max_asset_bytes - bytes_);
+    if (!budget_.consume(0, 1, 1)) invalid("too many model files");
+    FileSystemResourceLoader bounded(root, budget_.remaining().bytes);
     std::string error;
     auto bytes = bounded.fetch_utf8(path, &error);
     if (!error.empty()) invalid(error);
@@ -68,9 +69,10 @@ std::string relative_reference(std::string_view uri, std::string_view owner, boo
     return path_string(resolved);
 }
 
-void finish_part(ModelImportResult& result, ImportedModelPart part) {
+void finish_part(ModelImportResult& result, ImportedModelPart part, size_t& name_bytes) {
     if (part.indices.empty()) invalid("mesh part has no triangles");
     if (result.parts.size() >= max_parts) invalid("too many mesh parts");
+    charge(name_bytes, part.name.size(), max_name_bytes, "model part names exceed the byte budget");
     const auto& first = part.vertices[part.indices.front()].position;
     part.bounds = {first, first};
     for (auto index : part.indices) {
