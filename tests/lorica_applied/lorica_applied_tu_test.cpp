@@ -14,9 +14,13 @@
 // ---------------------------------------------------------------------------------------------
 // MUST stay above every #include. lorica/unsafe_api.hpp leaves no macro behind (#pragma once,
 // its helper macros are #undef'd), so its mark is the declaration it adds: on non-Windows it
-// declares ::strcpy ahead of the unit's first line. Before any header of our own, ::strcpy can
-// only come from a forced include. Overload resolution picks the non-template ::strcpy when it
-// is declared, else the fallback template below.
+// declares ::strcpy (deprecated) ahead of the unit's first line. Before any header of our own,
+// ::strcpy can only come from a forced include. The probe declares a stand-in with the same
+// parameter types in another namespace and asks overload resolution about the call: with
+// ::strcpy visible the two tie and the call is ambiguous, so SFINAE drops the stand-in-only
+// branch; without it the stand-in is chosen. An ambiguous call selects no function, so the
+// deprecation never fires and no warning-suppression directive is needed (Praesidium's
+// native.analysis-suppression; the unit still builds with -Werror=deprecated-declarations).
 #if defined(__cplusplus) && !defined(_WIN32) && (defined(__GNUC__) || defined(__clang__))
 // The name is spelled through a macro, as lorica/unsafe_api.hpp itself does, so that no line
 // reads like a call to it: nothing here calls the function (the lookup below is an unevaluated
@@ -24,23 +28,18 @@
 #define PICTOR_LORICA_PROBE_UNSAFE_NAME(a, b) a##b
 namespace pictor_lorica_probe {
 struct undeclared {};
-template <class... Args> undeclared PICTOR_LORICA_PROBE_UNSAFE_NAME(str, cpy)(Args...);
-template <class T> T value_of();  // unevaluated stand-in, like std::declval
-template <class T, class U> struct same { static constexpr bool value = false; };
-template <class T> struct same<T, T> { static constexpr bool value = true; };
+undeclared PICTOR_LORICA_PROBE_UNSAFE_NAME(str, cpy)(char*, const char*);
 } // namespace pictor_lorica_probe
 namespace pictor_lorica_lookup {
 using namespace pictor_lorica_probe;
-// Naming the deprecated function, even unevaluated, is what the forced header turns into an
-// error; the probe only asks whether the declaration exists.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-constexpr bool kUnsafeApiHeaderForceIncluded =
-    !pictor_lorica_probe::same<decltype(PICTOR_LORICA_PROBE_UNSAFE_NAME(str, cpy)(
-                                   pictor_lorica_probe::value_of<char*>(),
-                                   pictor_lorica_probe::value_of<const char*>())),
-                               pictor_lorica_probe::undeclared>::value;
-#pragma GCC diagnostic pop
+template <class T> T value_of();  // unevaluated stand-in, like std::declval
+// true when only the stand-in is a candidate (no forced include).
+template <class C, class = decltype(PICTOR_LORICA_PROBE_UNSAFE_NAME(str, cpy)(value_of<C*>(),
+                                                                              value_of<const C*>()))>
+constexpr bool stand_in_only(int) { return true; }
+template <class C>
+constexpr bool stand_in_only(...) { return false; }
+constexpr bool kUnsafeApiHeaderForceIncluded = !stand_in_only<char>(0);
 } // namespace pictor_lorica_lookup
 #undef PICTOR_LORICA_PROBE_UNSAFE_NAME
 #define PICTOR_LORICA_PROBE_FORCED_INCLUDE 1

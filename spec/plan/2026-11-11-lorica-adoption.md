@@ -232,3 +232,8 @@ FORTIFY の設定が違うこと、`cmake/PictorLorica.cmake` とこの文書の
 
 - 残り (入れていない): bufferViews・accessors・meshes・scenes の数は JSON の値の上限 (100,000) で切られ、参照されたものだけ処理するので個別の上限は入れていない。`ModelDataHandler::load_model_from_file` と `WorldPartitionStream::load_cell` は上の import を通る。
 - 確認 (GCC 13 Release): 取り込み前 ctest 65/65 → 取り込み後 67/67。
+
+### 7.1 probe から診断の抑止を外す (2026-12-14 追記)
+
+- いまの Praesidium の `native.analysis-suppression` (high) に `lorica_applied_tu_test.cpp` の `#pragma GCC diagnostic ignored` が当たっていたので、Manus と同じ方式 (同じ引数型の代役を別の名前空間に宣言し、テンプレートの既定引数の `decltype` で呼び出しが曖昧になるかを SFINAE で見る) に書き直した。曖昧な呼び出しは関数を選ばないので非推奨の診断は出ず、抑止は要らない。
+- この PR の C/C++ ファイル 43 本 (`git diff --name-only origin/main HEAD`) に規則の実物を掛けて指摘 0 件 (直す前は 1 件)。強制 include を外して手でコンパイルすると、従来どおり probe の検査で落ちる。
