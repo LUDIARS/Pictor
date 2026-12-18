@@ -60,8 +60,10 @@ struct WorldPartitionUpdate {
 
 class WorldPartitionStream {
 public:
-    /// Upper bound on manifest cells (DoS guard).
-    static constexpr uint32_t kMaxCells = 65536;
+    /// Upper bound on manifest cells (DoS guard). The manifest JSON parser
+    /// accepts at most 100,000 values and a cell takes at least 12, so a
+    /// larger value could never be reached.
+    static constexpr uint32_t kMaxCells = 8192;
 
     /// Reads and validates the manifest; pack_root becomes its parent
     /// directory. On failure the previous state is kept and `error` (when

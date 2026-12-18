@@ -156,6 +156,49 @@ void expect_rejected(const TempDir& dir, const std::string& json, std::string_vi
     check(error.find(reason) != std::string::npos, "expected '" + std::string(reason) + "', got: " + error);
 }
 
+void expect_accepted(const TempDir& dir, const std::string& json) {
+    dir.write("manifest.json", json);
+    pictor::WorldPartitionStream stream;
+    std::string error;
+    check(stream.load_manifest(dir.root() / "manifest.json", &error), "manifest should load: " + error);
+}
+
+/// One cell whose bounds are the single point (x, 0, 0).
+std::string point_manifest(std::string_view cell_size, std::string_view x, std::string_view extra = {}) {
+    return "{\"version\":1,\"cell_size\":" + std::string(cell_size) + std::string(extra) +
+           ",\"cells\":[{\"id\":\"c\",\"file\":\"c.glb\",\"bounds\":{\"min\":[" + std::string(x) +
+           ",0,0],\"max\":[" + std::string(x) + ",0,0]}}]}";
+}
+
+// Manifest values WorldPartition turns into int32 cell indices and a uint32
+// grid size (world_partition_manifest.cpp: kMinCellSize 1e-3, kMaxCoordinate
+// 1e12, kMaxCellIndex 2^20 - 2, kMaxGridDivisions 2^21).
+void test_manifest_grid_limits(const TempDir& dir) {
+    expect_accepted(dir, point_manifest("0.001", "0"));
+    expect_rejected(dir, point_manifest("0.000999", "0"), "cell_size out of range");
+    expect_rejected(dir, point_manifest("1e-300", "0"), "cell_size out of range");
+    expect_accepted(dir, point_manifest("1e12", "0"));
+    expect_rejected(dir, point_manifest("1.000001e12", "0"), "cell_size out of range");
+
+    expect_accepted(dir, point_manifest("1e6", "1e12"));
+    expect_accepted(dir, point_manifest("1e6", "-1e12"));
+    expect_rejected(dir, point_manifest("1e6", "1.000001e12"), "coordinate out of range");
+    expect_rejected(dir, point_manifest("1e6", "0", R"(,"origin":[0,-1.000001e12,0])"),
+                    "coordinate out of range");
+
+    expect_accepted(dir, point_manifest("1", "1048574"));
+    expect_accepted(dir, point_manifest("1", "-1048574"));
+    expect_rejected(dir, point_manifest("1", "1048575"), "outside the partition grid");
+    expect_rejected(dir, point_manifest("1", "-1048575"), "outside the partition grid");
+    // Values that used to overflow the float-to-int32 conversion.
+    expect_rejected(dir, point_manifest("0.001", "1e12"), "outside the partition grid");
+    expect_rejected(dir, point_manifest("1", "0", R"(,"origin":[-1e12,0,0])"), "outside the partition grid");
+
+    const std::string bounds_at = R"(,"bounds":{"min":[0,0,0],"max":[)";
+    expect_accepted(dir, point_manifest("1", "0", bounds_at + "2097152,0,0]}"));
+    expect_rejected(dir, point_manifest("1", "0", bounds_at + "2097153,0,0]}"), "bounds exceed the partition grid");
+}
+
 void test_manifest_validation(const TempDir& dir) {
     expect_rejected(dir, "{", "invalid JSON");
     expect_rejected(dir, "[]", "must be an object");
@@ -181,8 +224,10 @@ void test_manifest_validation(const TempDir& dir) {
     expect_rejected(dir, manifest_json({cell_json(0)}, R"(,"bounds":{"min":[5,0,0],"max":[0,1,1]})"), "min > max");
 
     std::string many = "{\"version\":1,\"cell_size\":32,\"cells\":[";
-    for (uint32_t i = 0; i <= pictor::WorldPartitionStream::kMaxCells; ++i)
+    for (uint32_t i = 0; i < pictor::WorldPartitionStream::kMaxCells; ++i)
         many += std::string(i ? "," : "") + R"({"id":"c","file":"c.glb","bounds":{"min":[0,0,0],"max":[1,1,1]}})";
+    expect_accepted(dir, many + "]}");
+    many += R"(,{"id":"c","file":"c.glb","bounds":{"min":[0,0,0],"max":[1,1,1]}})";
     expect_rejected(dir, many + "]}", "too many cells");
 
     // Rejection keeps the previously loaded manifest.
@@ -331,6 +376,7 @@ int main() {
         test_radius_queries();
         const TempDir dir;
         test_manifest_validation(dir);
+        test_manifest_grid_limits(dir);
         test_manifest_fields(dir);
         test_nearest_first_loading(dir);
         test_hysteresis_unload(dir);

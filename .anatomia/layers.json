@@ -78,7 +78,9 @@
 
     { "glob": "spec/interface/anatomia/domains/*", "layer": "shared" },
     { "glob": "contracts/*", "layer": "shared" },
-    { "glob": "tests/*", "layer": "shared" }
+    { "glob": "tests/*", "layer": "shared" },
+    { "glob": "tests/fuzz/*", "layer": "shared" },
+    { "glob": "tests/lorica_applied/*", "layer": "shared" }
   ],
 
   "mergeCouplingThreshold": 1

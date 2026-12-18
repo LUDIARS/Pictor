@@ -16,6 +16,7 @@ private:
     ModelImportResult& result_;
     size_t vertex_count_ = 0;
     size_t index_count_ = 0;
+    size_t name_bytes_ = 0;
 };
 
 } // namespace pictor::model_import
