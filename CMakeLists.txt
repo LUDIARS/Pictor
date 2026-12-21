@@ -401,6 +401,12 @@ if(PICTOR_BUILD_DEMO AND NOT PICTOR_MOBILE)
     if(Vulkan_FOUND AND glfw3_FOUND)
         add_executable(pictor_fbx_viewer
             demo/fbx_viewer/main.cpp
+            demo/fbx_viewer/gltf_mesh.cpp
+            demo/fbx_viewer/ray_scene.cpp
+            demo/fbx_viewer/walk_camera.cpp
+            demo/fbx_viewer/walk_visibility.cpp
+            demo/fbx_viewer/walk_lighting.cpp
+            tools/partition_capture/query_native.cpp
             demo/fbx_viewer/fur_shell_pass.cpp
             demo/fbx_viewer/frame_capture.cpp
             demo/fbx_viewer/nawa_binding.cpp
@@ -598,6 +604,8 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
         ${CMAKE_SOURCE_DIR}/demo/graph/shaders/ui_rect.vert
         ${CMAKE_SOURCE_DIR}/demo/fbx_viewer/shaders/model.vert
         ${CMAKE_SOURCE_DIR}/demo/fbx_viewer/shaders/model.frag
+        ${CMAKE_SOURCE_DIR}/demo/fbx_viewer/shaders/world.vert
+        ${CMAKE_SOURCE_DIR}/demo/fbx_viewer/shaders/gltf.frag
         ${CMAKE_SOURCE_DIR}/demo/fbx_viewer/shaders/reconstruction.frag
         ${CMAKE_SOURCE_DIR}/demo/pn_surface/shaders/pn_ray.vert
         ${CMAKE_SOURCE_DIR}/demo/pn_surface/shaders/pn_ray.frag

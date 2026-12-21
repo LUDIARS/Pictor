@@ -19,6 +19,8 @@ struct TrackOptions {
     float       eye[3]       = {};   // --camera ex,ey,ez,tx,ty,tz
     float       target[3]    = {};
     float       fov_deg      = 45.0f;  // --fov <deg>
+    float       near_clip = 0.1f;
+    float       far_clip = 0.f;  // zero selects the radius-based default
     bool        has_clear    = false;
     float       clear[3]     = {};   // --clear r,g,b
     bool        list_channels = false;

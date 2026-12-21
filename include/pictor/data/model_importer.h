@@ -5,6 +5,7 @@
 #include <array>
 #include <filesystem>
 #include <optional>
+#include <map>
 #include <string_view>
 
 namespace pictor {
@@ -18,6 +19,8 @@ struct ImportedModelVertex {
 struct ImportedModelPart {
     std::string name;
     size_t material_slot = 0;
+    // Uniform custom SCALAR values used to select authored shader branches.
+    std::map<std::string, float> constant_attributes;
     std::vector<ImportedModelVertex> vertices;
     std::vector<uint32_t> indices;
     AABB bounds{};
@@ -41,6 +44,7 @@ enum class MaterialAlphaMode : uint8_t { OPAQUE = 0, MASK = 1, BLEND = 2 };
 /// Texture fields index ModelImportResult::textures. Defaults follow glTF 2.0;
 /// OBJ/MTL imports fill only the fields MTL can express.
 struct ImportedModelMaterial {
+    std::string author_graph_sha256;
     std::string name;
     std::array<float, 4> base_color{1, 1, 1, 1};
     std::optional<size_t> base_color_texture;
@@ -76,6 +80,9 @@ struct ModelImportResult {
     std::vector<ImportedModelMaterial> materials;
     std::vector<ImportedModelTexture> textures;
     AABB bounds{};
+
+    // Original glTF material, texture and sampler tables for the game shader binder.
+    std::string gltf_materials_json, gltf_textures_json, gltf_samplers_json;
 
     /// Mesh pointers in the descriptor borrow this result's storage.
     ModelDescriptor to_model_descriptor(const std::string& name) const &;

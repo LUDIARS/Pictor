@@ -43,7 +43,9 @@ class Source {
 public:
     explicit Source(std::string root) : root_(std::move(root)) {}
     std::vector<uint8_t> fetch(std::string_view path) { return fetch_from(root_, path); }
-    void charge_bytes(size_t bytes) { charge(bytes_, bytes, max_asset_bytes, "model byte budget exceeded"); }
+    /// A cell import carries more aggregate resource bytes than one file may hold.
+    size_t byte_budget() const { return fetches_images() ? (size_t{160} << 20) : max_asset_bytes; }
+    void charge_bytes(size_t bytes) { charge(bytes_, bytes, byte_budget(), "model byte budget exceeded"); }
 
     void enable_cell_images(std::string shared_root) { shared_root_ = std::move(shared_root); }
     bool fetches_images() const { return !shared_root_.empty(); }

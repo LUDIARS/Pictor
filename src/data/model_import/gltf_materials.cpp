@@ -140,6 +140,8 @@ ImportedModelMaterial MaterialReader::read(const JsonObject& item, size_t index)
     ImportedModelMaterial material;
     material.name = string(item, "name");
     if (material.name.empty()) material.name = "material/" + std::to_string(index);
+    if (const auto* extras = item.get_object("extras"))
+        material.author_graph_sha256 = extras->get_string("authorGraphSHA256").value_or("");
     if (const auto* pbr = item.find("pbrMetallicRoughness")) read_pbr(object(*pbr), material);
 
     material.bump_texture = texture(item, "normalTexture", false);
@@ -172,6 +174,9 @@ ImportedModelMaterial MaterialReader::read(const JsonObject& item, size_t index)
 } // namespace
 
 void read_gltf_materials(Source& source, const GltfData& data, ModelImportResult& result) {
+    if (const auto* value = data.root().find("materials")) result.gltf_materials_json = visus_json::emit(*value);
+    if (const auto* value = data.root().find("textures")) result.gltf_textures_json = visus_json::emit(*value);
+    if (const auto* value = data.root().find("samplers")) result.gltf_samplers_json = visus_json::emit(*value);
     const auto& images = array(data.root(), "images");
     const auto& textures = array(data.root(), "textures");
     const auto& materials = array(data.root(), "materials");

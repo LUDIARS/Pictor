@@ -16,7 +16,17 @@
     {"file":"src/culling/world_partition.cpp","standard":"c++20","includes":["include"]},
     {"file":"src/culling/world_partition_manifest.cpp","standard":"c++20","includes":["include"]},
     {"file":"src/culling/world_partition_stream.cpp","standard":"c++20","includes":["include"]},
-    {"file":"tests/unit_world_partition_stream_test.cpp","standard":"c++20","includes":["include"]}
+    {"file":"tests/unit_world_partition_stream_test.cpp","standard":"c++20","includes":["include"]},
+    {"file":"src/visus/visus_json.cpp","standard":"c++20","includes":["include"]},
+    {"file":"demo/fbx_viewer/main.cpp","standard":"c++20","includes":["include","third_party/stb"],"defines":["PICTOR_HAS_RHI=1","PICTOR_HAS_VULKAN=1","VK_USE_PLATFORM_WIN32_KHR=1","NOMINMAX"],"packages":["vulkan","glfw"]},
+    {"file":"demo/fbx_viewer/gltf_mesh.cpp","standard":"c++20","includes":["include","third_party/stb"],"defines":["PICTOR_HAS_RHI=1","PICTOR_HAS_VULKAN=1","VK_USE_PLATFORM_WIN32_KHR=1","NOMINMAX"],"packages":["vulkan","glfw"]},
+    {"file":"demo/fbx_viewer/ray_scene.cpp","standard":"c++20","includes":["include","third_party/stb"],"defines":["PICTOR_HAS_RHI=1","PICTOR_HAS_VULKAN=1","VK_USE_PLATFORM_WIN32_KHR=1","NOMINMAX"],"packages":["vulkan","glfw"]},
+    {"file":"demo/fbx_viewer/track_options.cpp","standard":"c++20","includes":["include","third_party/stb"],"defines":["PICTOR_HAS_RHI=1","PICTOR_HAS_VULKAN=1","VK_USE_PLATFORM_WIN32_KHR=1","NOMINMAX"],"packages":["vulkan","glfw"]},
+    {"file":"demo/fbx_viewer/walk_camera.cpp","standard":"c++20","includes":["include","third_party/stb"],"defines":["PICTOR_HAS_RHI=1","PICTOR_HAS_VULKAN=1","VK_USE_PLATFORM_WIN32_KHR=1","NOMINMAX"],"packages":["vulkan","glfw"]},
+    {"file":"demo/fbx_viewer/walk_lighting.cpp","standard":"c++20","includes":["include","third_party/stb"],"defines":["PICTOR_HAS_RHI=1","PICTOR_HAS_VULKAN=1","VK_USE_PLATFORM_WIN32_KHR=1","NOMINMAX"],"packages":["vulkan","glfw"]},
+    {"file":"demo/fbx_viewer/walk_visibility.cpp","standard":"c++20","includes":["include","third_party/stb"],"defines":["PICTOR_HAS_RHI=1","PICTOR_HAS_VULKAN=1","VK_USE_PLATFORM_WIN32_KHR=1","NOMINMAX"],"packages":["vulkan","glfw"]},
+    {"file":"tools/partition_capture/query_native.cpp","standard":"c++17","includes":[]},
+    {"file":"tools/partition_capture/shot_raster.cpp","standard":"c++17","includes":[]}
   ],
   "web": []
 }

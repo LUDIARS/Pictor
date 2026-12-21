@@ -78,6 +78,20 @@ void GltfGeometry::primitive(const JsonObject& item, std::string_view name,
     } else {
         part.material_slot = material_count;
     }
+    if (!result_.materials.at(part.material_slot).author_graph_sha256.empty()) {
+        for (const auto& [key, ref] : attrs) {
+            if (!key.starts_with("_") || !position.count) continue;
+            const size_t index = integer(ref);
+            const auto& entry = at(array(data_.root(), "accessors"), index);
+            if (string(entry, "type") != "SCALAR") continue;
+            const auto attr = data_.accessor(index, 1);
+            if (attr.count != position.count) invalid("custom glTF attribute count mismatch");
+            const float first = attr.value(0, 0);
+            size_t i = 1;
+            while (i < attr.count && attr.value(i, 0) == first) ++i;
+            if (i == attr.count) part.constant_attributes.emplace(key, first);
+        }
+    }
     part.vertices.reserve(position.count);
     part.indices.reserve(count);
     for (size_t i = 0; i < position.count; ++i) {

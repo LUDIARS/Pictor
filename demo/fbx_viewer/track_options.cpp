@@ -90,6 +90,14 @@ OptionParse parse_track_option(int argc, char** argv, int& i, TrackOptions& out)
             return fail("--fov must be a vertical angle in degrees (1..179)");
         return OptionParse::Ok;
     }
+    if (std::strcmp(a, "--clip") == 0) {
+        const char* v = value();
+        float clip[2];
+        if (!v || !parse_float_list(v, clip, 2) || clip[0] <= 0 || clip[1] <= clip[0])
+            return fail("--clip must be near,far with 0 < near < far");
+        out.near_clip = clip[0]; out.far_clip = clip[1];
+        return OptionParse::Ok;
+    }
     if (std::strcmp(a, "--clear") == 0) {
         const char* v = value();
         if (!v || !parse_float_list(v, out.clear, 3)) return fail("--clear must be r,g,b");

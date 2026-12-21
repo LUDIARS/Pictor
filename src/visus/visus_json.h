@@ -16,7 +16,9 @@ inline constexpr size_t kMaxInputBytes = size_t{16} << 20;
 
 /// JSON テキスト → VisusValue。 構文エラー / 深すぎるネスト / 過大入力は
 /// false で `error` (non-null) に短い理由。 末尾の余分なトークンもエラー。
-bool parse(std::string_view text, VisusValue& out, std::string* error = nullptr);
+enum class ValueBudget { Metadata, CellPackage };
+bool parse(std::string_view text, VisusValue& out, std::string* error = nullptr,
+           ValueBudget budget = ValueBudget::Metadata);
 
 /// VisusValue → pretty-printed JSON (2 スペースインデント、 末尾改行あり)。
 std::string emit(const VisusValue& value);

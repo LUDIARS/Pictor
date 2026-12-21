@@ -48,7 +48,15 @@
 #include "tear_pass.h"
 #include "textured_skinned_vertex.h"
 #include "vk_buffer_util.h"
+#include "file_open.h"
 #include "packed_mesh.h"
+#include "gltf_mesh.h"
+#include "ray_scene.h"
+#include "walk_camera.h"
+#include "walk_visibility.h"
+#include "walk_lighting.h"
+#include <bit>
+#include <fstream>
 #include "../pn_surface/reconstruction.h"
 #include "../pn_surface/motion_bridge.h"
 #include "../pn_surface/frame_recording.h"
@@ -564,7 +572,7 @@ static bool write(const fs::path& cache_path,
 {
     std::error_code ec;
     fs::create_directories(cache_path.parent_path(), ec);
-    FILE* f = std::fopen(cache_path.string().c_str(), "wb");
+    FILE* f = pictor_fbx_viewer::open_file(cache_path.string().c_str(), "wb");
     if (!f) return false;
 
     std::fwrite(MAGIC, 1, 8, f);
@@ -639,7 +647,7 @@ static bool read(const fs::path& cache_path,
 {
     std::error_code ec;
     if (!fs::exists(cache_path, ec)) return false;
-    FILE* f = std::fopen(cache_path.string().c_str(), "rb");
+    FILE* f = pictor_fbx_viewer::open_file(cache_path.string().c_str(), "rb");
     if (!f) return false;
 
     auto fail = [&]() { std::fclose(f); return false; };
@@ -785,7 +793,7 @@ static void end_one_shot(VkDevice d, VkQueue q, VkCommandPool pool, VkCommandBuf
 static bool upload_texture_rgba8(VkDevice d, VkPhysicalDevice pd,
                                  VkCommandPool pool, VkQueue q,
                                  const uint8_t* pixels, uint32_t w, uint32_t h,
-                                 GPUTexture& out) {
+                                 GPUTexture& out, VkFormat format = VK_FORMAT_R8G8B8A8_SRGB) {
     const VkDeviceSize size = static_cast<VkDeviceSize>(w) * h * 4;
 
     VkBuffer staging; VkDeviceMemory staging_mem;
@@ -800,7 +808,7 @@ static bool upload_texture_rgba8(VkDevice d, VkPhysicalDevice pd,
     VkImageCreateInfo ii{};
     ii.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     ii.imageType = VK_IMAGE_TYPE_2D;
-    ii.format    = VK_FORMAT_R8G8B8A8_SRGB;
+    ii.format    = format;
     ii.extent    = {w, h, 1};
     ii.mipLevels = 1; ii.arrayLayers = 1;
     ii.samples   = VK_SAMPLE_COUNT_1_BIT;
@@ -865,7 +873,7 @@ static bool upload_texture_rgba8(VkDevice d, VkPhysicalDevice pd,
     vi.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     vi.image = out.image;
     vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    vi.format   = VK_FORMAT_R8G8B8A8_SRGB;
+    vi.format   = format;
     vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     vi.subresourceRange.levelCount = 1;
     vi.subresourceRange.layerCount = 1;
@@ -918,6 +926,13 @@ static std::string find_texture_file(const fs::path& texture_dir, const std::str
 // ============================================================
 
 struct ViewerOptions {
+    bool walk = false;
+    std::string sky_table;
+    std::string walk_light, bake_light;
+    std::string inspection_shader, inspection_window_shader;
+    std::string walk_visibility;
+    GraphVariant material_variant;
+    std::string world_shader;
     pictor_pn::Options reconstruction;
     pictor::demo::PolynomialMotion* polynomial_motion=nullptr;
     pictor_pn::FrameRecording recording;
@@ -986,12 +1001,14 @@ public:
                     TrackData track = {},
                     MorphTargets morphs = {}) {
         mesh_       = std::move(mesh);
+        if (mesh_.gltf) skinning_enabled_ = false;
         morphs_     = std::move(morphs);
         skeleton_   = std::move(skeleton);
         clips_      = std::move(clips);
         model_dir_  = model_dir;
         shader_dir_ = shader_dir;
         options_    = options;
+        if (!options.walk_visibility.empty()) walk_visibility_.load(options.walk_visibility,mesh_.submeshes.size());
         if (options.reconstruction.enabled) {
             if(options.polynomial_motion && !options.reconstruction.raymarch)
                 throw std::invalid_argument("Polynomial motion requires --renderer raymarch");
@@ -1393,6 +1410,7 @@ public:
             float dt = std::chrono::duration<float>(now - prev).count();
             float elapsed = std::chrono::duration<float>(now - t0).count();
             prev = now;
+            if (options_.walk) walk_.update(provider_.glfw_window(), dt);
             if (track_player_.active()) {
                 // Deterministic clock: one track frame per rendered frame.
                 dt = 1.0f / static_cast<float>(options_.track.track_fps);
@@ -1432,6 +1450,8 @@ public:
                 write_raw_frame();
             }
             if (capture_pending_) {
+                if (options_.walk) std::printf("[walk] frame=%u eye=%.3f,%.3f,%.3f smoothed_ms=%.2f\n",
+                    static_cast<unsigned>(frame_index_),camera_pos_.x,camera_pos_.y,camera_pos_.z,frame_ms_);
                 capture_pending_ = false;
                 const bool saved = capture_.finish(vk_.device(), vk_.graphics_queue(), vk_.swapchain_format());
                 if (reconstruction_ && !saved) throw std::runtime_error("Pictor frame capture failed");
@@ -1508,6 +1528,7 @@ public:
             if (m) { vkFreeMemory(d, m, nullptr);    m = VK_NULL_HANDLE; }
         };
         safe_buf(ubo_buffer_, ubo_mem_);
+        safe_buf(ray_buffer_, ray_mem_);
         safe_buf(instance_buffer_, instance_mem_);
         safe_buf(bone_buffer_, bone_mem_);
         safe_buf(vb_, vb_mem_);
@@ -1528,6 +1549,10 @@ public:
         // Null each handle after destroying it: reconstruction can throw out of
         // initialize() or run(), and main's handler calls shutdown() on a
         // partially built viewer.
+        if (world_pipeline_) { vkDestroyPipeline(d, world_pipeline_, nullptr); world_pipeline_ = VK_NULL_HANDLE; }
+        if (inspection_pipeline_) { vkDestroyPipeline(d,inspection_pipeline_,nullptr); inspection_pipeline_=VK_NULL_HANDLE; }
+        if (inspection_window_) { vkDestroyPipeline(d,inspection_window_,nullptr); inspection_window_=VK_NULL_HANDLE; }
+        if (authored_pipeline_) { vkDestroyPipeline(d, authored_pipeline_, nullptr); authored_pipeline_ = VK_NULL_HANDLE; }
         if (pipeline_)              { vkDestroyPipeline(d, pipeline_, nullptr); pipeline_ = VK_NULL_HANDLE; }
         if (pipeline_layout_)       { vkDestroyPipelineLayout(d, pipeline_layout_, nullptr); pipeline_layout_ = VK_NULL_HANDLE; }
         if (debug_pipeline_)        { vkDestroyPipeline(d, debug_pipeline_, nullptr); debug_pipeline_ = VK_NULL_HANDLE; }
@@ -1555,6 +1580,12 @@ private:
     }
 
     void on_key(int key) {
+        if (options_.walk && key == GLFW_KEY_F1 && inspection_pipeline_) {
+            inspecting_ = !inspecting_;
+            glfwSetWindowTitle(provider_.glfw_window(), inspecting_ ? "Pictor - Photo lighting (F1 to walk)" : "Pictor - Walk (F1 for photo lighting)");
+            return;
+        }
+        if (options_.walk && key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(provider_.glfw_window(), GLFW_TRUE);
         if (reconstruction_) {
             if (motion_.key(key)) return;
             if (motion_.enabled() && key==GLFW_KEY_F5) return; // live coefficients require the raymarch path
@@ -1755,7 +1786,7 @@ private:
     bool create_descriptor_layouts() {
         VkDevice d = vk_.device();
         // Set 0: UBO + instance SSBO + bone SSBO + rope-binding UBO
-        VkDescriptorSetLayoutBinding s0[4]{};
+        VkDescriptorSetLayoutBinding s0[5]{};
         s0[0].binding = 0; s0[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; s0[0].descriptorCount = 1;
         s0[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         s0[1].binding = 1; s0[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; s0[1].descriptorCount = 1;
@@ -1766,7 +1797,10 @@ private:
         s0[3].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         VkDescriptorSetLayoutCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        info.bindingCount = 4; info.pBindings = s0;
+        s0[4] = s0[2];
+        s0[4].binding = 4;
+        s0[4].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT;
+        info.bindingCount = uses_ray_scene() ? 5 : 4; info.pBindings = s0;
         if (vkCreateDescriptorSetLayout(d, &info, nullptr, &scene_set_layout_) != VK_SUCCESS) return false;
 
         // Set 1: combined image sampler (diffuse)
@@ -1775,7 +1809,9 @@ private:
         s1.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         VkDescriptorSetLayoutCreateInfo info2{};
         info2.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        info2.bindingCount = 1; info2.pBindings = &s1;
+        std::array<VkDescriptorSetLayoutBinding, 3> maps{s1,s1,s1};
+        maps[1].binding = 1; maps[2].binding = 2;
+        info2.bindingCount = mesh_.gltf ? 3 : 1; info2.pBindings = maps.data();
         return vkCreateDescriptorSetLayout(d, &info2, nullptr, &tex_set_layout_) == VK_SUCCESS;
     }
 
@@ -1783,7 +1819,7 @@ private:
         VkDevice d = vk_.device();
 
         VkShaderModule vs = load_shader_spv(d, shader_dir_ + "/model.vert.spv");
-        VkShaderModule fs = load_shader_spv(d, shader_dir_ + (reconstruction_ ? "/reconstruction.frag.spv" : "/model.frag.spv"));
+        VkShaderModule fs = load_shader_spv(d, shader_dir_ + (mesh_.gltf ? "/gltf.frag.spv" : reconstruction_ ? "/reconstruction.frag.spv" : "/model.frag.spv"));
         if (!vs || !fs) return false;
 
         VkPipelineShaderStageCreateInfo stages[2]{};
@@ -1849,6 +1885,8 @@ private:
         VkPipelineLayoutCreateInfo pl{};
         pl.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
         pl.setLayoutCount = 2; pl.pSetLayouts = set_layouts;
+        VkPushConstantRange surface{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 6 * sizeof(float)};
+        if (mesh_.gltf) { pl.pushConstantRangeCount = 1; pl.pPushConstantRanges = &surface; }
         if (vkCreatePipelineLayout(d, &pl, nullptr, &pipeline_layout_) != VK_SUCCESS) return false;
 
         VkGraphicsPipelineCreateInfo info{};
@@ -1866,6 +1904,46 @@ private:
         info.renderPass = render_pass_;
 
         VkResult r = vkCreateGraphicsPipelines(d, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline_);
+        if (r == VK_SUCCESS && !options_.material_variant.shader_path.empty()) {
+            const auto module = load_shader_spv(d, options_.material_variant.shader_path);
+            if (module) {
+                stages[1].module = module;
+                r = vkCreateGraphicsPipelines(d, VK_NULL_HANDLE, 1, &info, nullptr, &authored_pipeline_);
+                vkDestroyShaderModule(d, module, nullptr);
+            } else {
+                r = VK_ERROR_INITIALIZATION_FAILED;
+            }
+        }
+        if (r == VK_SUCCESS && !options_.inspection_shader.empty()) {
+            const auto build_variant = [&](const std::string& path, VkPipeline* result) {
+                const auto fs_module = load_shader_spv(d,path);
+                if (!fs_module) return VK_ERROR_INITIALIZATION_FAILED;
+                stages[1].module=fs_module;
+                const auto status=vkCreateGraphicsPipelines(d,VK_NULL_HANDLE,1,&info,nullptr,result);
+                vkDestroyShaderModule(d,fs_module,nullptr);
+                return status;
+            };
+            r=build_variant(options_.inspection_shader,&inspection_pipeline_);
+            if (r==VK_SUCCESS) r=build_variant(options_.inspection_window_shader,&inspection_window_);
+        }
+        if (r == VK_SUCCESS && !options_.world_shader.empty()) {
+            const auto sky_vs = load_shader_spv(d, shader_dir_ + "/world.vert.spv");
+            const auto sky_fs = load_shader_spv(d, options_.world_shader);
+            if (sky_vs && sky_fs) {
+                stages[0].module = sky_vs;
+                stages[1].module = sky_fs;
+                VkPipelineVertexInputStateCreateInfo empty_input{};
+                empty_input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+                info.pVertexInputState = &empty_input;
+                ds.depthTestEnable = VK_FALSE;
+                ds.depthWriteEnable = VK_FALSE;
+                r = vkCreateGraphicsPipelines(d, VK_NULL_HANDLE, 1, &info, nullptr, &world_pipeline_);
+            } else {
+                r = VK_ERROR_INITIALIZATION_FAILED;
+            }
+            if (sky_vs) vkDestroyShaderModule(d, sky_vs, nullptr);
+            if (sky_fs) vkDestroyShaderModule(d, sky_fs, nullptr);
+        }
         vkDestroyShaderModule(d, vs, nullptr);
         vkDestroyShaderModule(d, fs, nullptr);
         return r == VK_SUCCESS;
@@ -2018,6 +2096,8 @@ private:
         return true;
     }
 
+    bool uses_ray_scene() const { return mesh_.gltf && !options_.world_shader.empty(); }
+
     bool create_buffers() {
         VkDevice d = vk_.device();
         VkPhysicalDevice pd = vk_.physical_device();
@@ -2035,6 +2115,72 @@ private:
         std::memcpy(p, mesh_.vertices.data(), vb_size);
         vkUnmapMemory(d, vb_mem_);
 
+        if (uses_ray_scene()) {
+            VkPhysicalDeviceProperties props{};
+            vkGetPhysicalDeviceProperties(pd, &props);
+            // Two nodes per triangle at most plus three rows for its vertices.
+            if ((mesh_.indices.size()/3)*7ull*16 > props.limits.maxStorageBufferRange) return false;
+            auto rows = pack_ray_scene(mesh_);
+            const auto geometry_rows = rows.size();
+            if (!options_.sky_table.empty()) {
+                // Optional 128x128 linear RGB lookup, row-major float4, shared by all authored shaders.
+                constexpr size_t samples = 128 * 128;
+                constexpr size_t bytes = samples * sizeof(rows[0]);
+                std::ifstream input(options_.sky_table, std::ios::binary | std::ios::ate);
+                if (!input || input.tellg() != static_cast<std::streamoff>(bytes) ||
+                    (geometry_rows + samples) * sizeof(rows[0]) > props.limits.maxStorageBufferRange)
+                    throw std::runtime_error("invalid or oversized sky table");
+                rows[0][1] = std::bit_cast<float>(static_cast<uint32_t>(geometry_rows));
+                rows.resize(geometry_rows + samples);
+                input.seekg(0);
+                if (!input.read(reinterpret_cast<char*>(rows.data()+geometry_rows),bytes))
+                    throw std::runtime_error("cannot read sky table");
+            }
+            const size_t light_start=rows.size(), light_rows=mesh_.vertices.size()*2;
+            uint64_t light_key=14695981039346656037ull;
+            if (!options_.walk_light.empty()) {
+                if ((rows.size()+light_rows)*sizeof(rows[0])>props.limits.maxStorageBufferRange)
+                    throw std::runtime_error("walk lighting exceeds storage buffer limit");
+                rows[0][2]=std::bit_cast<float>(static_cast<uint32_t>(light_start));
+                rows.resize(light_start+light_rows);
+                for(size_t i=0;i<mesh_.vertices.size();++i){
+                    std::copy_n(mesh_.vertices[i].position,3,rows[light_start+2*i].begin());
+                    std::copy_n(mesh_.vertices[i].normal,3,rows[light_start+2*i+1].begin());
+                }
+                const auto* raw=reinterpret_cast<const uint8_t*>(rows.data());
+                for(size_t i=0;i<rows.size()*sizeof(rows[0]);++i) light_key=(light_key^raw[i])*1099511628211ull;
+                if(options_.bake_light.empty()){
+                    std::ifstream in(options_.walk_light,std::ios::binary|std::ios::ate);
+                    const size_t len=light_rows*sizeof(rows[0]);uint64_t key{};
+                    if(!in || in.tellg()!=static_cast<std::streamoff>(len+sizeof(key)))
+                        throw std::runtime_error("bad walk lighting cache size");
+                    in.seekg(0);in.read(reinterpret_cast<char*>(&key),sizeof(key));
+                    if(key!=light_key || !in.read(reinterpret_cast<char*>(rows.data()+light_start),len))
+                        throw std::runtime_error("walk lighting cache does not match this scene");
+                }
+            }
+            const VkDeviceSize bytes = rows.size()*sizeof(rows[0]);
+            if (!create_buffer(d,pd,bytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,hv,ray_buffer_,ray_mem_)) return false;
+            if (vkMapMemory(d,ray_mem_,0,bytes,0,&p)!=VK_SUCCESS) return false;
+            std::memcpy(p,rows.data(),static_cast<size_t>(bytes));
+            vkUnmapMemory(d,ray_mem_);
+            if(!options_.bake_light.empty()){
+                bake_walk_lighting(d,vk_.graphics_queue(),vk_.command_pool(),ray_buffer_,
+                    static_cast<uint32_t>(mesh_.vertices.size()),options_.bake_light);
+                if(vkMapMemory(d,ray_mem_,0,bytes,0,&p)!=VK_SUCCESS) return false;
+                std::ofstream out(options_.walk_light,std::ios::binary|std::ios::trunc);
+                out.write(reinterpret_cast<const char*>(&light_key),sizeof(light_key));
+                out.write(static_cast<const char*>(p)+light_start*sizeof(rows[0]),light_rows*sizeof(rows[0]));
+                out.close();vkUnmapMemory(d,ray_mem_);
+                if(!out)throw std::runtime_error("cannot save walk lighting");
+            }
+            if (options_.walk) {
+                rows.resize(geometry_rows);
+                walk_.initialize(options_.track.eye,options_.track.target,std::move(rows));
+            }
+        }
+        if (options_.walk && !uses_ray_scene())
+            walk_.initialize(options_.track.eye,options_.track.target,pack_ray_scene(mesh_));
         VkDeviceSize ib_size = mesh_.indices.size() * sizeof(uint32_t);
         if (!create_buffer(d, pd, ib_size, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, hv, ib_, ib_mem_)) return false;
         vkMapMemory(d, ib_mem_, 0, ib_size, 0, &p);
@@ -2043,7 +2189,7 @@ private:
 
         if (!create_buffer(d, pd, sizeof(SceneUBO), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, hv,
                            ubo_buffer_, ubo_mem_)) return false;
-        if (!create_buffer(d, pd, sizeof(InstanceData), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, hv,
+        if (!create_buffer(d, pd, sizeof(InstanceData) * (mesh_.gltf ? mesh_.submeshes.size() : 1), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, hv,
                            instance_buffer_, instance_mem_)) return false;
         if (!create_buffer(d, pd, sizeof(float) * 16 * kMaxBones, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, hv,
                            bone_buffer_, bone_mem_)) return false;
@@ -2053,6 +2199,10 @@ private:
     }
 
     // ─── load textures referenced by submesh materials ───────
+    static std::string gltf_image_key(size_t index, size_t slot) {
+        return std::to_string(index) + (slot == 0 ? ":color" : ":data");
+    }
+
     bool load_textures() {
         VkDevice d = vk_.device();
         VkPhysicalDevice pd = vk_.physical_device();
@@ -2070,6 +2220,29 @@ private:
         int loaded = 0, missing = 0;
 
         for (const SubMesh& sm : mesh_.submeshes) {
+            if (mesh_.gltf) {
+                for (size_t slot = 0; slot < sm.gltf_images.size(); ++slot) {
+                    if (!sm.gltf_images[slot]) continue;
+                    const auto key = gltf_image_key(*sm.gltf_images[slot],slot);
+                    if (textures_.count(key)) continue;
+                    const auto& bytes = mesh_.images.at(*sm.gltf_images[slot]);
+                    int w, h, channels;
+                    const auto size = static_cast<int>(bytes.size());
+                    if (!stbi_info_from_memory(bytes.data(), size, &w, &h, &channels)
+                        || w <= 0 || h <= 0 || uint64_t(w) * uint64_t(h) > 16777216) {
+                        std::fprintf(stderr, "Invalid or oversized glTF image %s\n", key.c_str());
+                        return false;
+                    }
+                    auto* pixels = stbi_load_from_memory(bytes.data(), size, &w, &h, &channels, STBI_rgb_alpha);
+                    if (!pixels) return false;
+                    const auto format = slot == 0 ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+                    const bool ok = upload_texture_rgba8(d, pd, pool, q, pixels, w, h, textures_[key], format);
+                    stbi_image_free(pixels);
+                    if (!ok) return false;
+                    ++loaded;
+                }
+                continue;
+            }
             // Materials whose FBX texture path is unusable (e.g. an absolute
             // path from the artist's machine) fall back to texture/default.*
             // when the model directory provides one.
@@ -2160,8 +2333,8 @@ private:
 
         VkDescriptorPoolSize sz[3]{};
         sz[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; sz[0].descriptorCount = 2;
-        sz[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; sz[1].descriptorCount = 2;
-        sz[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; sz[2].descriptorCount = sub_count;
+        sz[1].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; sz[1].descriptorCount = uses_ray_scene() ? 3 : 2;
+        sz[2].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; sz[2].descriptorCount = sub_count * (mesh_.gltf ? 3 : 1);
         VkDescriptorPoolCreateInfo dp{};
         dp.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         dp.poolSizeCount = 3; dp.pPoolSizes = sz; dp.maxSets = 1 + sub_count;
@@ -2179,14 +2352,16 @@ private:
         VkDescriptorBufferInfo inst_info{instance_buffer_, 0, VK_WHOLE_SIZE};
         VkDescriptorBufferInfo bone_info{bone_buffer_, 0, VK_WHOLE_SIZE};
         VkDescriptorBufferInfo bind_info{bind_buffer_, 0, sizeof(NawaBindUBO)};
-        VkWriteDescriptorSet w[4]{};
+        VkWriteDescriptorSet w[5]{};
         w[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         w[0].dstSet = scene_set_; w[0].dstBinding = 0;
         w[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; w[0].descriptorCount = 1; w[0].pBufferInfo = &ubo_info;
         w[1] = w[0]; w[1].dstBinding = 1; w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[1].pBufferInfo = &inst_info;
         w[2] = w[0]; w[2].dstBinding = 2; w[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[2].pBufferInfo = &bone_info;
         w[3] = w[0]; w[3].dstBinding = 3; w[3].pBufferInfo = &bind_info;
-        vkUpdateDescriptorSets(d, 4, w, 0, nullptr);
+        VkDescriptorBufferInfo ray_info{ray_buffer_,0,VK_WHOLE_SIZE};
+        if (uses_ray_scene()) { w[4]=w[2]; w[4].dstBinding=4; w[4].pBufferInfo=&ray_info; }
+        vkUpdateDescriptorSets(d, uses_ray_scene() ? 5 : 4, w, 0, nullptr);
 
         // Texture sets (set 1, one per submesh)
         submesh_tex_sets_.resize(sub_count, VK_NULL_HANDLE);
@@ -2198,22 +2373,21 @@ private:
             tai.pSetLayouts = &tex_set_layout_;
             if (vkAllocateDescriptorSets(d, &tai, &submesh_tex_sets_[i]) != VK_SUCCESS) return false;
 
-            const GPUTexture* tex = &fallback_texture_;
-            const std::string& key = submesh_tex_keys_[i];
-            if (!key.empty()) {
-                auto it = textures_.find(key);
-                if (it != textures_.end()) tex = &it->second;
+            const auto& sub = mesh_.submeshes[i];
+            const unsigned slots = mesh_.gltf ? 3 : 1;
+            for (unsigned slot = 0; slot < slots; ++slot) {
+                const auto key = mesh_.gltf
+                    ? (sub.gltf_images[slot] ? gltf_image_key(*sub.gltf_images[slot], slot) : std::string{})
+                    : submesh_tex_keys_[i];
+                const auto& tex = key.empty() ? fallback_texture_ : textures_.at(key);
+                VkDescriptorImageInfo image{tex.sampler, tex.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+                VkWriteDescriptorSet write{};
+                write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                write.dstSet = submesh_tex_sets_[i]; write.dstBinding = slot;
+                write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                write.descriptorCount = 1; write.pImageInfo = &image;
+                vkUpdateDescriptorSets(d, 1, &write, 0, nullptr);
             }
-            VkDescriptorImageInfo di{};
-            di.sampler = tex->sampler;
-            di.imageView = tex->view;
-            di.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            VkWriteDescriptorSet tw{};
-            tw.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            tw.dstSet = submesh_tex_sets_[i]; tw.dstBinding = 0;
-            tw.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            tw.descriptorCount = 1; tw.pImageInfo = &di;
-            vkUpdateDescriptorSets(d, 1, &tw, 0, nullptr);
         }
         return true;
     }
@@ -2233,11 +2407,15 @@ private:
             for (int k = 0; k < 3; ++k) { eye[k] = options_.track.eye[k]; center[k] = options_.track.target[k]; }
         }
         if (reconstruction_) reconstruction_->camera(eye,center);
+        if (options_.walk) walk_.view(eye,center);
+        if (options_.walk) walk_visibility_.update(eye,center,options_.track.fov_deg,aspect,options_.track.near_clip,
+            options_.track.far_clip>0?options_.track.far_clip:dist*8.f+1000.f);
         float up[3] = {0, 1, 0};
 
         SceneUBO ubo{};
         mat4_look_at(ubo.view, eye, center, up);
-        mat4_perspective(ubo.proj, options_.track.fov_deg * 3.14159265f / 180.0f, aspect, 0.1f, dist * 8.0f + 1000.0f);
+        mat4_perspective(ubo.proj, options_.track.fov_deg * 3.14159265f / 180.0f, aspect, options_.track.near_clip,
+                         options_.track.far_clip > 0 ? options_.track.far_clip : dist * 8.0f + 1000.0f);
         ubo.light_dir[0] = 0.4f; ubo.light_dir[1] = 0.8f; ubo.light_dir[2] = 0.5f; ubo.light_dir[3] = 1.0f;
         float l = std::sqrt(ubo.light_dir[0]*ubo.light_dir[0] + ubo.light_dir[1]*ubo.light_dir[1] + ubo.light_dir[2]*ubo.light_dir[2]);
         ubo.light_dir[0] /= l; ubo.light_dir[1] /= l; ubo.light_dir[2] /= l;
@@ -2253,6 +2431,7 @@ private:
         vkMapMemory(d, ubo_mem_, 0, sizeof(SceneUBO), 0, &p);
         std::memcpy(p, &ubo, sizeof(SceneUBO));
         vkUnmapMemory(d, ubo_mem_);
+        if (mesh_.gltf && static_uniforms_ready_) return;
 
         InstanceData inst{};
         mat4_identity(inst.model);
@@ -2262,8 +2441,12 @@ private:
         inst.skin_info[1] = skinning_enabled_
                               ? static_cast<uint32_t>(anim_.get_bone_count(inst_))
                               : static_cast<uint32_t>(skeleton_.bones.size());
-        vkMapMemory(d, instance_mem_, 0, sizeof(InstanceData), 0, &p);
-        std::memcpy(p, &inst, sizeof(InstanceData));
+        const size_t count = mesh_.gltf ? mesh_.submeshes.size() : 1;
+        vkMapMemory(d, instance_mem_, 0, sizeof(InstanceData) * count, 0, &p);
+        for (size_t i = 0; i < count; ++i) {
+            if (mesh_.gltf) std::copy_n(mesh_.submeshes[i].base_color.data(), 4, inst.base_color);
+            static_cast<InstanceData*>(p)[i] = inst;
+        }
         vkUnmapMemory(d, instance_mem_);
 
         // Bone matrices: either driven by AnimationSystem (skinning on) or
@@ -2281,6 +2464,7 @@ private:
         vkMapMemory(d, bone_mem_, 0, sizeof(float) * 16 * kMaxBones, 0, &p);
         std::memcpy(p, bones.data(), sizeof(float) * 16 * kMaxBones);
         vkUnmapMemory(d, bone_mem_);
+        if (mesh_.gltf) static_uniforms_ready_ = true;
     }
 
     // ─── bone overlay vertex buffer update ────────────────────
@@ -2413,6 +2597,11 @@ private:
         vkCmdSetViewport(cmd, 0, 1, &vp);
         vkCmdSetScissor(cmd, 0, 1, &sc);
 
+        if (world_pipeline_) {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, world_pipeline_);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_, 0, 1, &scene_set_, 0, nullptr);
+            vkCmdDraw(cmd, 3, 1, 0, 0);
+        }
         if (show_mesh_ && reconstruction_ && reconstruction_->options().raymarch) {
             raymarch_.bind(cmd,scene_set_,reconstruction_->ray_parameters(ext.width,ext.height));
             // Texture sets were allocated once per submesh of the mesh present
@@ -2439,10 +2628,17 @@ private:
             // Bind only submeshes that still have a matching set.
             const size_t drawable = std::min(mesh_.submeshes.size(), submesh_tex_sets_.size());
             for (size_t i = 0; i < drawable; ++i) {
+                if (options_.walk && !walk_visibility_.includes(i)) continue;
                 const SubMesh& sm = mesh_.submeshes[i];
+                if (inspecting_)
+                    vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,sm.authored_variant ? inspection_window_ : inspection_pipeline_);
+                else if (authored_pipeline_)
+                    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sm.authored_variant ? authored_pipeline_ : pipeline_);
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_,
                                         1, 1, &submesh_tex_sets_[i], 0, nullptr);
-                vkCmdDrawIndexed(cmd, sm.index_count, 1, sm.index_start, 0, 0);
+                if (mesh_.gltf) vkCmdPushConstants(cmd, pipeline_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                                                   sizeof(sm.gltf_surface), sm.gltf_surface.data());
+                vkCmdDrawIndexed(cmd, sm.index_count, 1, sm.index_start, 0, mesh_.gltf ? static_cast<uint32_t>(i) : 0);
             }
 
             if (fur_enabled_ && fur_pass_.valid()) {
@@ -2568,11 +2764,16 @@ private:
     std::vector<std::string>                submesh_tex_keys_;
 
     VkPipelineLayout pipeline_layout_ = VK_NULL_HANDLE;
+    VkPipeline       world_pipeline_ = VK_NULL_HANDLE;
+    VkPipeline       authored_pipeline_ = VK_NULL_HANDLE;
+    VkPipeline inspection_pipeline_ = VK_NULL_HANDLE, inspection_window_ = VK_NULL_HANDLE;
+    bool inspecting_ = false;
     VkPipeline       pipeline_        = VK_NULL_HANDLE;
 
     VkBuffer        ubo_buffer_ = VK_NULL_HANDLE; VkDeviceMemory ubo_mem_      = VK_NULL_HANDLE;
     VkBuffer        vb_         = VK_NULL_HANDLE; VkDeviceMemory vb_mem_       = VK_NULL_HANDLE;
     VkBuffer        ib_         = VK_NULL_HANDLE; VkDeviceMemory ib_mem_       = VK_NULL_HANDLE;
+    VkBuffer ray_buffer_ = VK_NULL_HANDLE; VkDeviceMemory ray_mem_ = VK_NULL_HANDLE;
     VkBuffer        instance_buffer_ = VK_NULL_HANDLE; VkDeviceMemory instance_mem_ = VK_NULL_HANDLE;
     VkBuffer        bone_buffer_     = VK_NULL_HANDLE; VkDeviceMemory bone_mem_     = VK_NULL_HANDLE;
 
@@ -2607,6 +2808,9 @@ private:
     bool               show_rope_      = true;
     bool               rope_tail_      = true;
     float3             camera_pos_{};
+    WalkCamera         walk_;
+    WalkVisibility     walk_visibility_;
+    bool               static_uniforms_ready_ = false;
     TearPass           tear_pass_;
     TearPass::Params   tear_params_;
     std::vector<EyeAnchor> eye_anchors_;
@@ -2678,6 +2882,7 @@ int main(int argc, char** argv) {
     //   --list-channels       print bone / blendshape names as JSON and exit
     std::vector<std::string> positional;
     ViewerOptions options;
+    bool packaged_cell = false;
 #ifdef PICTOR_POLYNOMIAL_DEMO_LIBRARY
     options.polynomial_motion=motion;
 #endif
@@ -2689,6 +2894,8 @@ int main(int argc, char** argv) {
         std::string a = argv[i];
         if (a=="--help") {
             std::printf("Pictor FBX / PN reconstruction demo\n[path] [shader_dir]\n"
+                "--graph-shader HASH FILE [--graph-flag ATTRIBUTE VALUE] --world-shader FILE\n"
+                "GLB/glTF: pass a static model path, or --cell PACK/cells/NAME.glb for packaged assets. --clip near,far\n"
                 "--pn-factor 1|2|4|8 --pn-strength 0..1 --view head|body --yaw degrees --zoom factor\n"
                 "--renderer raymarch|raster --animate-interpolation --fixed-lod --window-width N --window-height N\n"
                 "--display texture|clay|facets|steps --capture file.bmp --capture-set directory --pn-report file.jsonl\n"
@@ -2707,7 +2914,28 @@ int main(int argc, char** argv) {
             if (i + 1 >= argc) { std::fprintf(stderr, "%s needs a value\n", what); std::exit(2); }
             return argv[++i];
         };
-        if      (a == "--fur")           options.fur_enabled = true;
+        if      (a == "--cell") packaged_cell = true;
+        else if (a == "--walk") options.walk = true;
+        else if (a == "--walk-visibility") options.walk_visibility = next("--walk-visibility FILE");
+        else if (a == "--sky-table") options.sky_table = next("--sky-table FILE");
+        else if (a == "--walk-light") options.walk_light = next("--walk-light FILE");
+        else if (a == "--inspect-light") {
+            options.inspection_shader=next("--inspect-light SURFACE WINDOW");
+            options.inspection_window_shader=next("--inspect-light SURFACE WINDOW");
+        }
+        else if (a == "--bake-light") options.bake_light = next("--bake-light SHADER");
+        else if (a == "--world-shader") options.world_shader = next("--world-shader FILE");
+        else if (a == "--graph-shader") {
+            options.material_variant.graph_hash = next("--graph-shader HASH PATH");
+            options.material_variant.shader_path = next("--graph-shader HASH PATH");
+        } else if (a == "--graph-flag") {
+            const std::string key = next("--graph-flag NAME VALUE");
+            float value;
+            if (!parse_float_option(next("--graph-flag NAME VALUE"), -std::numeric_limits<float>::max(),
+                                    std::numeric_limits<float>::max(), value)) return 2;
+            options.material_variant.required_attributes.emplace_back(key, value);
+        }
+        else if (a == "--fur")           options.fur_enabled = true;
         else if (a == "--shells") {
             if (!parse_uint_option(next("--shells"), 1, 32, options.fur.shell_count)) {
                 std::fprintf(stderr, "--shells must be an integer from 1 to 32\n"); return 2;
@@ -2849,6 +3077,17 @@ int main(int argc, char** argv) {
     }
     const fs::path cache_path = model_dir / ".cache" / "viewer_cache.bin";
 
+    auto extension = model_file.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c){ return static_cast<char>(std::tolower(c)); });
+    const bool gltf = extension == ".glb" || extension == ".gltf";
+    if ((!options.material_variant.required_attributes.empty() && options.material_variant.graph_hash.empty()) ||
+        (!options.material_variant.graph_hash.empty() && !gltf)) {
+        std::fprintf(stderr, "graph shader options require a glTF model and graph hash\n"); return 2;
+    }
+    if (packaged_cell && extension != ".glb") {
+        std::fprintf(stderr, "--cell requires a packaged GLB path\n"); return 2;
+    }
     PackedMesh                              mesh;
     SkeletonDescriptor                      skeleton;
     std::vector<AnimationClipDescriptor>    clips;
@@ -2858,11 +3097,26 @@ int main(int argc, char** argv) {
     bool cache_hit = false;
     {
         PROF_SCOPE("cache read (try)");
-        if (!options.reconstruction.enabled && !needs_import)
+        if (!gltf && !options.reconstruction.enabled && !needs_import)
             cache_hit = cache::read(cache_path, sources, mesh, skeleton, clips);
     }
 
-    if (cache_hit) {
+    if (options.walk && (!gltf || !options.track.has_camera || options.track.track_enabled())) {
+        std::fprintf(stderr,"--walk requires a static GLB and --camera eye,target\n"); return 2;
+    }
+    if ((!options.bake_light.empty() && options.walk_light.empty()) ||
+        (!options.walk_light.empty() && (!gltf || options.world_shader.empty())))
+        { std::fprintf(stderr,"invalid walk lighting configuration\n"); return 2; }
+    if (gltf) {
+        if (options.reconstruction.enabled || needs_import) {
+            std::fprintf(stderr, "glTF capture supports static geometry only\n"); return 2;
+        }
+        try {
+            mesh = load_gltf_mesh(model_file, packaged_cell, options.material_variant);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "glTF import failed: %s\n", e.what()); return 1;
+        }
+    } else if (cache_hit) {
         std::printf("Cache hit: %s\n", cache_path.string().c_str());
     } else {
         std::printf("Cache miss — parsing FBX (%zu source file%s).\n",

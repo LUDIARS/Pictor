@@ -153,7 +153,8 @@ DataUri decode_data_uri(Source& source, std::string_view uri) {
 GltfData::GltfData(Source& source, std::span<const uint8_t> bytes, ModelFormat format) {
     const auto chunks = format == ModelFormat::GLB ? glb_chunks(bytes) : Chunks{bytes, {}};
     std::string error;
-    if (!visus_json::parse(text_view(chunks.json), document_, &error)) invalid("glTF JSON: " + error);
+    if (!visus_json::parse(text_view(chunks.json), document_, &error,
+                           source.fetches_images() ? visus_json::ValueBudget::CellPackage : visus_json::ValueBudget::Metadata)) invalid("glTF JSON: " + error);
     const auto& doc = object(document_);
     const auto& asset = object(required(doc, "asset"));
     if (string(asset, "version") != "2.0" || string(asset, "minVersion", "2.0") != "2.0")

@@ -65,6 +65,7 @@ struct Parser {
     std::string err;
     int         depth = 0;
     size_t      value_count = 0;
+    size_t      max_values = kMaxJsonValues;
 
     bool fail(const char* what) {
         if (err.empty()) err = what;
@@ -212,7 +213,7 @@ struct Parser {
     bool parse_value(VisusValue& out) {
         skip_ws();
         if (p >= end) return fail("unexpected end");
-        if (++value_count > kMaxJsonValues) return fail("too many json values");
+        if (++value_count > max_values) return fail("too many json values");
         switch (*p) {
             case '"': {
                 std::string s;
@@ -295,12 +296,13 @@ struct Parser {
 
 // ---- public ---------------------------------------------------------------
 
-bool parse(std::string_view text, VisusValue& out, std::string* error) {
+bool parse(std::string_view text, VisusValue& out, std::string* error, ValueBudget budget) {
     if (text.size() > kMaxInputBytes) {
         if (error) *error = "json input too large";
         return false;
     }
     Parser pr{text.data(), text.data() + text.size(), {}, 0, 0};
+    if (budget == ValueBudget::CellPackage) pr.max_values = 128'000;
     VisusValue v;
     bool ok = pr.parse_value(v);
     if (ok) {
