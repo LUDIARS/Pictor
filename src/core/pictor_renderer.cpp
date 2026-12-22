@@ -63,7 +63,8 @@ void PictorRenderer::configure_frame_tap_() {
 }
 
 void PictorRenderer::record_frame_tap_(const Camera& camera) {
-    frame_tap_time_ += delta_time_;
+    // PC-WC-1: 停止中は t を進めない。
+    frame_tap_time_ += frame_time_.world_delta;
 
     FrameTapCamera tap_camera;
     tap_camera.view            = camera.view;
@@ -127,7 +128,20 @@ void PictorRenderer::begin_frame(float delta_time) {
     if (!initialized_) return;
     if (is_frame_work_suppressed_()) return;
 
-    delta_time_ = delta_time;
+    // delta_time は実時間。 抑制中のフレームは従来どおり何も進めない (時計も)。
+    begin_frame_impl_(world_clock_.advance(delta_time));
+}
+
+void PictorRenderer::begin_frame(const FrameTime& time) {
+    if (!initialized_) return;
+    if (is_frame_work_suppressed_()) return;
+
+    begin_frame_impl_(time);
+}
+
+void PictorRenderer::begin_frame_impl_(const FrameTime& time) {
+    frame_time_ = time;
+    // frame_number_ は停止中も進める (TAA ジッター等のフレーム番号駆動は止めない、 PC-WC-1)。
     ++frame_number_;
 
     // §12, §11.3: Fence wait + Frame Allocator reset + Profiler frame start
@@ -146,13 +160,13 @@ void PictorRenderer::render(const Camera& camera) {
     // §11.3 Step 2a: Animation Update
     profiler_->begin_cpu_section(CpuSection::AnimationUpdate);
     if (animation_system_) {
-        animation_system_->update(delta_time_);
+        animation_system_->update(frame_time_.world_delta); // PC-WC-1
     }
     profiler_->end_cpu_section(CpuSection::AnimationUpdate);
 
     // §11.3 Step 2b: Data Update
     profiler_->begin_cpu_section(CpuSection::DataUpdate);
-    update_scheduler_->update(delta_time_);
+    update_scheduler_->update(frame_time_.world_delta); // PC-WC-1
     profiler_->end_cpu_section(CpuSection::DataUpdate);
 
     // §11.3 Step 3: Culling

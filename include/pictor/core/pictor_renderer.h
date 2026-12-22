@@ -3,6 +3,7 @@
 #include "pictor/core/types.h"
 #include "pictor/core/camera.h"
 #include "pictor/core/mobile_lifecycle.h"
+#include "pictor/core/world_clock.h"
 #include "pictor/memory/memory_subsystem.h"
 #include "pictor/scene/scene_registry.h"
 #include "pictor/update/update_scheduler.h"
@@ -82,7 +83,13 @@ public:
     // ---- Frame Rendering (§12) ----
 
     /// Begin frame: fence wait + Frame Allocator reset + Profiler frame start
+    /// `delta_time` は実時間の経過として受け、 `world_clock()` で FrameTime を作る。
+    /// 時計が既定 (倍率 1・停止なし) なら従来と同じ挙動 (spec/feature/world-clock.md PC-WC-3)。
     void begin_frame(float delta_time);
+
+    /// ホストが自分でワールド時間を決めるとき用。 `world_clock()` は掛けず、
+    /// 渡された FrameTime をそのまま使う (時計の累積も進めない)。
+    void begin_frame(const FrameTime& time);
 
     /// Render with given camera and scene
     void render(const Camera& camera);
@@ -184,6 +191,16 @@ public:
     /// Build current scene summary for external queries
     SceneSummary get_scene_summary() const;
 
+    // ---- World Time (spec/feature/world-clock.md) ----
+
+    /// `begin_frame(float)` が通す時計。 倍率 (`set_time_scale`) と停止 (`set_paused`)。
+    WorldClock&       world_clock()       { return world_clock_; }
+    const WorldClock& world_clock() const { return world_clock_; }
+
+    /// 直近の begin_frame で決まった時間。 world_delta でアニメーション・データ更新・
+    /// フレームタップの `t` が進み、 real_delta は計測用。
+    const FrameTime& frame_time() const { return frame_time_; }
+
     // ---- Frame Tap (spec/feature/frame-tap.md) ----
 
     /// フレームごとの描画リストを 1 行の JSON (render-tap/1) で外へ出すタップ。 既定は無効。
@@ -191,7 +208,7 @@ public:
     /// `UIRenderer::set_frame_tap(&renderer.frame_tap())` で同じタップへ流す。
     /// 観測者 ID は `frame_tap().set_observer_id()`、 ゲーム時刻 / tick は
     /// `frame_tap().clock().set_game_time()` / `set_game_tick()` (与えなければ
-    /// `begin_frame()` の delta_time の累積が `t` になり、 tick は出ない)。
+    /// `begin_frame()` の world_delta の累積が `t` になり、 tick は出ない)。
     FrameTap&       frame_tap()       { return frame_tap_; }
     const FrameTap& frame_tap() const { return frame_tap_; }
 
@@ -368,6 +385,9 @@ private:
     /// 開けなければ stderr に理由を出して無効のまま (無言で別経路へ逃げない)。
     void configure_frame_tap_();
 
+    /// begin_frame の共通部 (初期化・lifecycle 判定は呼び出し側で済ませる)。
+    void begin_frame_impl_(const FrameTime& time);
+
     /// カリング後のフレームをタップへ記録する (タップ有効時だけ呼ばれる)。
     void record_frame_tap_(const Camera& camera);
 
@@ -417,7 +437,8 @@ private:
     double            frame_tap_time_ = 0.0;
 
     RendererConfig config_;
-    float          delta_time_     = 0.0f;
+    WorldClock     world_clock_;
+    FrameTime      frame_time_;
     uint64_t       frame_number_   = 0;
 };
 

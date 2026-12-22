@@ -9,6 +9,7 @@
 if(PICTOR_BUILD_WEBGL OR EMSCRIPTEN)
     add_library(pictor_webgl STATIC
         src/core/types.cpp
+        src/core/world_clock.cpp
         src/webgl/webgl_context.cpp
         src/webgl/webgl_shader.cpp
         src/webgl/webgl_buffer.cpp

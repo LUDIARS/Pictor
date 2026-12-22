@@ -35,6 +35,7 @@ set(PICTOR_TESTS
     unit_model_import_test
     unit_world_partition_stream_test
     unit_file_watch_test
+    unit_world_clock_test
     unit_pipeline_hot_reload_test
     unit_gpu_ring_flight_test
     unit_swapchain_per_image_pool_test

@@ -48,7 +48,7 @@ Pictor は判定に要る根拠を、GPU を待たずに持っている範囲で
 | API | 行の項目 | 与えないとき |
 |---|---|---|
 | `frame_tap().set_observer_id("player-camera")` | `observer.id` | `player-camera` (書式 `^[a-z0-9][a-z0-9_.-]*$`、合わなければ false で変えない) |
-| `frame_tap().clock().set_game_time(seconds)` | `t` | `begin_frame()` の `delta_time` の累積 (タップ有効化からの秒) |
+| `frame_tap().clock().set_game_time(seconds)` | `t` | `begin_frame()` の `world_delta` の累積 (タップ有効化からの秒。停止中は進まない、[world-clock.md](world-clock.md)) |
 | `frame_tap().clock().set_game_tick(tick)` | `tick` | 出さない (任意項目) |
 | `frame_tap().set_visibility_source(&src)` | scene の `visibility` / `visibility_lag_frames` | `frustum-only` / 出さない (§6) |
 | `frame_tap().add_pass(name, kind)` + `FrameTapSceneObject::pass` | 追加の pass (影・反射など) | scene / ui の 2 pass だけ |
@@ -87,7 +87,7 @@ Pictor は判定に要る根拠を、GPU を待たずに持っている範囲で
 | `seq` | タップの出力番号。タップがフレームを開くたびに +1 (出さずに捨てたフレームも数える)。end 行も 1 つ使う。配送先を差し替えると新しい流れとして 0 から |
 | `frame` | `PictorRenderer` のフレーム番号 (`begin_frame` ごとに 1 増える、狭義単調増加) |
 | `tick` | ホストが与えたゲーム tick。与えたときだけ出る。前の行より小さい値は前の値に留める |
-| `t` | ゲーム内時刻 (秒)。ホストが与えた値、無ければ `delta_time` の累積 (§2.1)。有限でない・負・前の行より小さい値は前の値に留める (減らない) |
+| `t` | ゲーム内時刻 (秒)。ホストが与えた値、無ければ `world_delta` の累積 (§2.1)。有限でない・負・前の行より小さい値は前の値に留める (減らない) |
 | `observer.id` | 観測者 (誰の目か)。プレイヤーのカメラは `player-camera` |
 | `observer.viewport` | `screen_bbox` / `clip` の基準となる画面サイズ [幅, 高さ] (px、1 以上) |
 | `camera.view` / `camera.projection` | 4x4 行列 16 個 (§3.3) |

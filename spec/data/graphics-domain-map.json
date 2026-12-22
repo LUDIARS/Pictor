@@ -124,7 +124,8 @@
             "(^|/)src/core/[^/]+$",
             "(^|/)include/pictor/core/[^/]+$",
             "(^|/)include/pictor/pictor\\.h$",
-            "(^|/)tests/unit_file_watch_test\\.cpp$"
+            "(^|/)tests/unit_(?:file_watch|world_clock)_test\\.cpp$",
+            "(^|/)spec/feature/world-clock\\.md$"
           ]
         }
       ]

@@ -3,6 +3,7 @@
 #ifdef PICTOR_HAS_WEBGL
 
 #include "pictor/core/types.h"
+#include "pictor/core/world_clock.h"
 #include "pictor/webgl/webgl_context.h"
 #include "pictor/webgl/webgl_shader.h"
 #include "pictor/webgl/webgl_buffer.h"
@@ -86,7 +87,12 @@ public:
     // ---- Rendering ----
 
     /// Begin frame: clear buffers, reset stats.
+    /// `delta_time` is real elapsed time; it goes through `world_clock()`
+    /// (default clock = previous behaviour, spec/feature/world-clock.md PC-WC-3).
     void begin_frame(float delta_time);
+
+    /// Begin frame with a host-decided FrameTime (world_clock() is not applied).
+    void begin_frame(const FrameTime& time);
 
     /// Render with given camera matrices.
     /// view and projection are column-major 4x4.
@@ -106,6 +112,14 @@ public:
     // ---- Query ----
 
     const WebGLFrameStats& stats() const { return stats_; }
+
+    /// World time scale / pause applied by begin_frame(float).
+    WorldClock&       world_clock()       { return world_clock_; }
+    const WorldClock& world_clock() const { return world_clock_; }
+
+    /// FrameTime of the current / last frame.
+    const FrameTime& frame_time() const { return frame_time_; }
+
     bool is_initialized() const { return initialized_; }
     uint32_t object_count() const { return active_count_; }
 
@@ -171,7 +185,8 @@ private:
 
     // Stats
     WebGLFrameStats stats_;
-    float           delta_time_   = 0.0f;
+    WorldClock      world_clock_;
+    FrameTime       frame_time_;
     bool            initialized_  = false;
 
     static constexpr uint32_t MAX_INSTANCES_PER_DRAW = 65536;

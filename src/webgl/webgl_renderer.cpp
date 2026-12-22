@@ -211,7 +211,11 @@ void WebGLRenderer::update_color(ObjectId id, float r, float g, float b, float a
 // ============================================================
 
 void WebGLRenderer::begin_frame(float delta_time) {
-    delta_time_ = delta_time;
+    begin_frame(world_clock_.advance(delta_time));
+}
+
+void WebGLRenderer::begin_frame(const FrameTime& time) {
+    frame_time_ = time;
     stats_ = {};
     context_.begin_frame(0.08f, 0.08f, 0.10f, 1.0f);
 }
@@ -257,10 +261,12 @@ void WebGLRenderer::end_frame() {
     context_.end_frame();
 
     stats_.total_objects = active_count_;
-    if (delta_time_ > 0.0f) {
-        stats_.fps = 1.0f / delta_time_;
+    // PC-WC-2: measurement uses real time, so fps stays non-zero while paused.
+    const float real_delta = frame_time_.real_delta;
+    if (real_delta > 0.0f) {
+        stats_.fps = 1.0f / real_delta;
     }
-    stats_.frame_time_ms = delta_time_ * 1000.0f;
+    stats_.frame_time_ms = real_delta * 1000.0f;
 }
 
 // ============================================================

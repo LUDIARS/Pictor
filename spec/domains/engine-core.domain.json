@@ -17,6 +17,12 @@
       "pathPattern": "(^|/)tests/unit_file_watch_test\\.cpp$"
     },
     {
+      "pathPattern": "(^|/)tests/unit_world_clock_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/world-clock\\.md$"
+    },
+    {
       "pathPattern": "(^|/)tests/unit_transform_math_test\\.cpp$"
     }
   ]

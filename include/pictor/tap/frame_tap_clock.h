@@ -4,7 +4,7 @@
 /// (spec/feature/frame-tap.md §3)。
 ///
 /// ホストがゲーム時刻 / tick を与えればそれを使い、 与えなければ描画器の
-/// 代わりの値 (PictorRenderer は begin_frame の delta_time の累積) を使う。
+/// 代わりの値 (PictorRenderer は begin_frame の world_delta の累積、 spec/feature/world-clock.md) を使う。
 /// どちらの場合も出力は減らない: 前の行より小さい値・有限でない値・負の値は
 /// 前の行の値に留める (受信側の time-order 違反を Pictor から出さない)。
 

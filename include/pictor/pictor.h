@@ -14,6 +14,7 @@
 
 // Core types
 #include "pictor/core/types.h"
+#include "pictor/core/world_clock.h"
 
 // Memory subsystem
 #include "pictor/memory/frame_allocator.h"
