@@ -549,6 +549,8 @@ Pictor/
 
 カスタムフォントを使用する場合は、`fonts/default.ttf` または `fonts/default.otf` を置き換えてください。
 
+TrueType コレクション（`.ttc`、例: Windows の `YuGothM.ttc` / `meiryo.ttc`）も読み込めます。使うのは先頭の書体で、寸法・文字幅とベクタ文字の輪郭は同じ書体から取ります。CFF 輪郭の書体はベクタ文字に使えません。
+
 ---
 
 ## ライセンス

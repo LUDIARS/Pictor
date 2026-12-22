@@ -83,6 +83,7 @@ TextSvgRenderer は SVG 文字列を返すのみ (外部ラスタライザ or Ri
 | 実装 | 責務 |
 |---|---|
 | `src/text/truetype_outline.cpp` | テーブル境界を検証し、単純/複合グリフを曲線のベクタ輪郭へ復元 |
+| `src/text/sfnt_directory.cpp` | 表の一覧を読む共通処理。`.ttc` は先頭の書体を選び、`FontLoader` と輪郭復元が同じ書体を見る |
 | `src/text/glyph_vector_rasterizer.cpp` | ベクタ輪郭を出力解像度で分割し、nonzero windingの画素被覆を計算 |
 | `src/text/font_glyph_raster.cpp` | フォント輪郭と画像bounds/bearingを対応させ、共通描画へ渡す |
 | `src/text/text_svg_renderer.cpp` | 共通輪郭の公開・SVG出力 |
@@ -114,7 +115,16 @@ auto alpha = GlyphVectorRasterizer().render(outline, 128, 128,
 // outlineは同じまま、scaleと出力寸法を変えて再描画できる。
 ```
 
+- TrueType コレクション（`.ttc`、`ttcf`）は先頭の書体を使う。`FontLoader` の
+  寸法・cmap・幅と、ベクタ輪郭の `glyf`/`loca`/`head`/`maxp` は同じ書体の
+  オフセット表から引く。書体 0 件、ファイル外の書体オフセット、`ttcf` の入れ子、
+  ファイルからあふれる表の一覧は 64 bit の範囲計算で検査して断る
+  （`FontLoader` は読み込み失敗、ベクタ文字は例外）。2 番目以降の書体の選択は未対応。
+  CFF 輪郭（`OTTO`）の書体は `.ttc` の中でも従来どおり断る。
+  （タスク: `actio:4e0298ba-3c48-4e46-a925-1c047d18dc42`）
+
 対象はTrueType `glyf`（可変フォントは既定インスタンス）。CFF/CFF2、
 可変軸選択、TrueType命令hinting、複雑な文字組み/shapingは未対応。
 高品質な最小文字サイズや実アプリでの読みやすさはビルドだけでは保証しない。
-仕様根拠: [OpenType glyf](https://learn.microsoft.com/en-us/typography/opentype/spec/glyf)。
+仕様根拠: [OpenType glyf](https://learn.microsoft.com/en-us/typography/opentype/spec/glyf)、
+[OpenType font file (TTC header)](https://learn.microsoft.com/en-us/typography/opentype/spec/otff#collections)。

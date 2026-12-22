@@ -16,6 +16,20 @@
       "symbol": "load_gltf",
       "file": "src/data/model_import/gltf_import.cpp",
       "module": "contracts/gltf_import.contract.hpp"
+    },
+    {
+      "id": "C-3",
+      "criterion": "C-3 read_sfnt_directory(…): .ttc は先頭の書体のオフセット表から表一覧を返し、書体 0 件・範囲外のオフセット・入れ子の書体・あふれる表一覧は表を返さずに断る。",
+      "symbol": "read_sfnt_directory",
+      "file": "src/text/sfnt_directory.cpp",
+      "module": "contracts/sfnt_directory.contract.hpp"
+    },
+    {
+      "id": "C-4",
+      "criterion": "C-4 decode_truetype_outline(…): .ttc の先頭の書体と .ttf の glyf/loca から、閉じた輪郭と書体の em を持つベクタ字形を返す。",
+      "symbol": "decode_truetype_outline",
+      "file": "src/text/truetype_outline.cpp",
+      "module": "contracts/truetype_outline.contract.hpp"
     }
   ]
 }

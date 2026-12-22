@@ -30,6 +30,10 @@
     {"file":"demo/fbx_viewer/walk_camera.cpp","standard":"c++20","includes":["include","third_party/stb"],"defines":["PICTOR_HAS_RHI=1","PICTOR_HAS_VULKAN=1","VK_USE_PLATFORM_WIN32_KHR=1","NOMINMAX"],"packages":["vulkan","glfw"]},
     {"file":"demo/fbx_viewer/walk_lighting.cpp","standard":"c++20","includes":["include","third_party/stb"],"defines":["PICTOR_HAS_RHI=1","PICTOR_HAS_VULKAN=1","VK_USE_PLATFORM_WIN32_KHR=1","NOMINMAX"],"packages":["vulkan","glfw"]},
     {"file":"demo/fbx_viewer/walk_visibility.cpp","standard":"c++20","includes":["include","third_party/stb"],"defines":["PICTOR_HAS_RHI=1","PICTOR_HAS_VULKAN=1","VK_USE_PLATFORM_WIN32_KHR=1","NOMINMAX"],"packages":["vulkan","glfw"]},
+    {"file":"src/text/sfnt_directory.cpp","standard":"c++20","includes":["include","src/data/model_import"]},
+    {"file":"src/text/truetype_outline.cpp","standard":"c++20","includes":["include","src/data/model_import"]},
+    {"file":"src/text/font_loader.cpp","standard":"c++20","includes":["include"]},
+    {"file":"tests/unit_sfnt_collection_test.cpp","standard":"c++20","includes":["include"]},
     {"file":"tools/partition_capture/query_native.cpp","standard":"c++17","includes":[]},
     {"file":"tools/partition_capture/shot_raster.cpp","standard":"c++17","includes":[]}
   ],

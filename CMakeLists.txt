@@ -188,6 +188,7 @@ add_library(pictor STATIC
     src/text/text_image_renderer.cpp
     src/text/text_svg_renderer.cpp
     src/text/truetype_outline.cpp
+    src/text/sfnt_directory.cpp
     src/text/glyph_vector_rasterizer.cpp
     src/text/font_glyph_raster.cpp
     src/text/text_rasterizer.cpp
@@ -267,6 +268,11 @@ target_include_directories(pictor PUBLIC
 # 方式非依存部。PICTOR_HAS_RHI もここから伝播する。
 target_link_libraries(pictor PUBLIC pictor_core)
 
+# Contract-wrapped text sources include the Augur fallback/runtime header by
+# its bare name, which lives beside the model import sources.
+set_property(SOURCE src/text/sfnt_directory.cpp src/text/truetype_outline.cpp
+    APPEND PROPERTY INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/src/data/model_import)
+
 if(PICTOR_OBSERVE_MODEL_IMPORT_CONTRACTS)
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.build/augur-model-import-runtime.hpp")
         message(FATAL_ERROR "Run augur contracts runtime sync --project . before building with model import contract observation")
@@ -274,6 +280,8 @@ if(PICTOR_OBSERVE_MODEL_IMPORT_CONTRACTS)
     set_source_files_properties(
         src/data/model_import/obj_import.cpp
         src/data/model_import/gltf_import.cpp
+        src/text/sfnt_directory.cpp
+        src/text/truetype_outline.cpp
         PROPERTIES COMPILE_DEFINITIONS PICTOR_OBSERVE_MODEL_IMPORT_CONTRACTS=1)
 endif()
 

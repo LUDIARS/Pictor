@@ -1,9 +1,11 @@
 ﻿#include "pictor/text/font_loader.h"
 #include "pictor/core/parse_limits.h"
+#include "sfnt_directory.h"
 #include <fstream>
 #include <cstring>
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 namespace pictor {
 
@@ -207,40 +209,14 @@ std::vector<FontHandle> FontLoader::all_handles() const {
 std::vector<FontLoader::TableRecord> FontLoader::read_table_directory(
     const uint8_t* data, size_t size) {
 
+    // Shared with the vector outline decoder so both read the same face:
+    // a TrueType Collection (.ttc) resolves to its first font.
+    auto directory = detail::read_sfnt_directory(std::span<const uint8_t>(data, size));
+
     std::vector<TableRecord> records;
-
-    if (size < 12) return records;
-
-    uint32_t sfVersion = read_u32(data);
-
-    // TrueType Collection (.ttc): navigate to the first font's OffsetTable
-    const uint8_t* font_data = data;
-    if (sfVersion == make_tag('t','t','c','f')) {
-        // TTC header: tag(4) + majorVersion(2) + minorVersion(2) + numFonts(4)
-        if (size < 16) return records;
-        uint32_t num_fonts = read_u32(data + 8);
-        if (num_fonts == 0) return records;
-        // offsetTable[0] at byte 12
-        if (size < 16) return records;
-        uint32_t first_font_offset = read_u32(data + 12);
-        if (static_cast<size_t>(first_font_offset) + 12 > size) return records;
-        font_data = data + first_font_offset;
-    }
-
-    uint16_t num_tables = read_u16(font_data + 4);
-    size_t dir_offset = 12; // After offset-table header
-
-    for (uint16_t i = 0; i < num_tables; ++i) {
-        size_t rec_offset = dir_offset + i * 16;
-        if (font_data + rec_offset + 16 > data + size) break;
-
-        TableRecord rec;
-        rec.tag    = read_u32(font_data + rec_offset);
-        rec.offset = read_u32(font_data + rec_offset + 8);
-        rec.length = read_u32(font_data + rec_offset + 12);
-        records.push_back(rec);
-    }
-
+    records.reserve(directory.tables.size());
+    for (const auto& table : directory.tables)
+        records.push_back({table.tag, table.offset, table.length});
     return records;
 }
 

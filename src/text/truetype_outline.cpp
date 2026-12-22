@@ -1,9 +1,12 @@
 // @spec SPEC-PC-VECTOR-TEXT (spec/feature/subsystem/text.md)
 #include "truetype_outline.h"
+#include "sfnt_directory.h"
 #include <algorithm>
 #include <cmath>
 #include <span>
 #include <stdexcept>
+#include "model_import_contract.h" /* augur-inject:import:b37c54d2 */
+#include "../../contracts/truetype_outline.contract.hpp" /* augur-inject:contract-predicate:e5f2640c */
 
 namespace pictor::detail {
 namespace {
@@ -25,13 +28,28 @@ struct Cursor {
 uint32_t tag(char a, char b, char c, char d) {
     return (uint32_t(a) << 24) | (uint32_t(b) << 16) | (uint32_t(c) << 8) | uint32_t(d);
 }
-Bytes table(Bytes file, uint32_t wanted) {
-    Cursor header{file}; header.skip(4); auto count = header.word(); header.skip(6);
-    for (unsigned i = 0; i < count; ++i) {
-        auto name = header.dword(); header.skip(4);
-        auto offset = header.dword(); auto size = header.dword();
-        if (name == wanted) return slice(file, offset, size);
+// A .ttc resolves to its first face, the same one FontLoader reads metrics from.
+SfntDirectory face_directory(Bytes file) {
+    auto directory = read_sfnt_directory(file);
+    switch (directory.error) {
+    case SfntDirectoryError::None: break;
+    case SfntDirectoryError::EmptyCollection:
+        throw std::invalid_argument("TrueType collection has no fonts");
+    case SfntDirectoryError::FaceOutOfRange:
+        throw std::invalid_argument("TrueType collection font offset is out of range");
+    case SfntDirectoryError::NestedCollection:
+        throw std::invalid_argument("Nested TrueType collection");
+    case SfntDirectoryError::Truncated:
+        throw std::invalid_argument("Truncated TrueType outline");
     }
+    // CFF outlines ('OTTO') carry no glyf/loca; they stay unsupported.
+    if (directory.sfnt_version == tag('O','T','T','O'))
+        throw std::invalid_argument("Vector text requires TrueType glyf/loca outlines");
+    return directory;
+}
+Bytes table(Bytes file, const SfntDirectory& directory, uint32_t wanted) {
+    for (const auto& record : directory.tables)
+        if (record.tag == wanted) return slice(file, record.offset, record.length);
     throw std::invalid_argument("Vector text requires TrueType glyf/loca outlines");
 }
 struct Point { float x{}, y{}; bool on{}; };
@@ -41,10 +59,12 @@ constexpr unsigned component_limit = 1024;
 
 class Decoder {
 public:
-    explicit Decoder(Bytes file)
-        : glyf(table(file, tag('g','l','y','f'))), loca(table(file, tag('l','o','c','a'))) {
-        Cursor head{table(file, tag('h','e','a','d'))}; head.skip(50); format = head.signed_word();
-        Cursor maxp{table(file, tag('m','a','x','p'))}; maxp.skip(4); count = maxp.word();
+    explicit Decoder(Bytes file) : Decoder(file, face_directory(file)) {}
+    Decoder(Bytes file, const SfntDirectory& directory)
+        : glyf(table(file, directory, tag('g','l','y','f'))),
+          loca(table(file, directory, tag('l','o','c','a'))) {
+        Cursor head{table(file, directory, tag('h','e','a','d'))}; head.skip(50); format = head.signed_word();
+        Cursor maxp{table(file, directory, tag('m','a','x','p'))}; maxp.skip(4); count = maxp.word();
         if (format != 0 && format != 1) throw std::invalid_argument("Invalid loca format");
     }
     Contours decode(uint16_t index, unsigned depth = 0) {
@@ -159,7 +179,7 @@ void append_contour(GlyphOutline& outline, std::span<const Point> points) {
     outline.path.push_back({SvgPathCommand::CLOSE});
 }
 }
-GlyphOutline decode_truetype_outline(const FontTableEntry& font, uint16_t glyph, uint32_t codepoint) {
+GlyphOutline decode_truetype_outline(const FontTableEntry& font, uint16_t glyph, uint32_t codepoint) { return ::augur::invoke_observed(::augur::ContractSpec{"C-4", "97e18739", "src/text/truetype_outline.cpp:180"}, pictor::detail::truetype_outline_contract, [&]() -> GlyphOutline { /* augur-inject:contract-wrap:97e18739 */
     auto contours = Decoder(font.raw_data).decode(glyph);
     GlyphOutline outline; outline.codepoint = codepoint; outline.em_size = float(font.metrics.units_per_em);
     size_t start = 0;
@@ -168,5 +188,5 @@ GlyphOutline decode_truetype_outline(const FontTableEntry& font, uint16_t glyph,
         start = end + 1;
     }
     return outline;
-}
+}, font, glyph, codepoint); /* augur-inject:contract-end:97e18739 */ }
 }
