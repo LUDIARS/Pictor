@@ -1,6 +1,7 @@
-﻿#pragma once
+#pragma once
 
 #include "pictor/core/types.h"
+#include "pictor/material/procedural_weathering.h"
 #include <cstdint>
 
 namespace pictor {
@@ -26,6 +27,7 @@ namespace MaterialFeature {
     constexpr uint32_t METALLIC_ROUGHNESS_PACKED = 1 << 9; // single ORM map
     constexpr uint32_t CAST_SHADOW    = 1 << 10;  // material casts shadows
     constexpr uint32_t RECEIVE_SHADOW = 1 << 11;  // material receives shadows
+    constexpr uint32_t PROCEDURAL_WEATHERING = 1 << 12; // LOD-gated GPU procedural dirt & rust (no textures)
 
     // Full PBR mask
     constexpr uint32_t PBR_FULL = ALBEDO_MAP | NORMAL_MAP | METALLIC_MAP
@@ -57,6 +59,9 @@ struct MaterialDesc {
     float alpha_cutoff   = 0.0f;   // 0 = no alpha test
     float normal_scale   = 1.0f;
     float ao_strength    = 1.0f;
+
+    // --- LOD-gated procedural dirt/rust (GPU ALU only, zero textures) ---
+    ProceduralWeatheringParams weathering;
 
     // --- Shadow flags ---
     bool     cast_shadow   = true;   // participates in shadow pass
@@ -94,6 +99,9 @@ struct PassMaterialVariant {
     float roughness     = 0.5f;
     float normal_scale  = 1.0f;
     float ao_strength   = 1.0f;
+
+    // Procedural weathering params (stripped on SHADOW / DEPTH_ONLY / GI passes)
+    ProceduralWeatheringParams weathering;
 };
 
 // ============================================================

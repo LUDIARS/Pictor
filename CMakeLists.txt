@@ -596,6 +596,10 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
         ${CMAKE_SOURCE_DIR}/shaders/pbr.vert
         ${CMAKE_SOURCE_DIR}/shaders/pbr.frag
         ${CMAKE_SOURCE_DIR}/shaders/pbr_gi.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_weathering.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_weathering.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_wood_aging.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_wood_aging.frag
         ${CMAKE_SOURCE_DIR}/shaders/gi_probe_sample.comp
         ${CMAKE_SOURCE_DIR}/shaders/ssao_gen.comp
         ${CMAKE_SOURCE_DIR}/shaders/shadow_depth.vert
@@ -633,6 +637,10 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
     set(PICTOR_GLSL_INCLUDES
         ${CMAKE_SOURCE_DIR}/shaders/common.glsl
         ${CMAKE_SOURCE_DIR}/shaders/gi.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_main.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_noise.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_weathering.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_wood_aging.glsl
         ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
         ${CMAKE_SOURCE_DIR}/shaders/velocity.glsl
     )

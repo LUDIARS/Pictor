@@ -4,16 +4,25 @@
 // Supports: CSM shadow mapping with PCF/PCSS soft shadows.
 //
 // エントリは薄いラッパから include される:
-//   pbr.frag    — 従来どおり (GI 無し、 既存ホスト非破壊)
-//   pbr_gi.frag — PICTOR_GI define 付き。 probe grid の間接光 (gi.glsl、
-//                 set 2 binding 2/3) を ambient 項へ加算する opt-in 経路
-//                 (spec/feature/gi-bake-realtime-design.md §2.5)。
+//   pbr.frag               — 従来どおり (GI 無し、 既存ホスト非破壊)
+//   pbr_gi.frag            — PICTOR_GI define 付き。 probe grid の間接光 (gi.glsl、
+//                            set 2 binding 2/3) を ambient 項へ加算する opt-in 経路
+//                            (spec/feature/gi-bake-realtime-design.md §2.5)。
+//   pbr_weathering.frag    — PICTOR_WEATHERING define 付き。 GPU 雲状ノイズの近景 LOD 限定
+//                            汚れ・サビ (procedural_weathering.glsl、 set 1 binding 6)。
+//   pbr_gi_weathering.frag — PICTOR_GI + PICTOR_WEATHERING 併用経路。
 // #version / #extension はラッパ側が宣言する。
 
 #include "common.glsl"
 #include "shadow.glsl"
 #ifdef PICTOR_GI
 #include "gi.glsl"
+#endif
+#ifdef PICTOR_WEATHERING
+#include "procedural_weathering.glsl"
+#endif
+#ifdef PICTOR_WOOD_AGING
+#include "procedural_wood_aging.glsl"
 #endif
 
 // ============================================================
@@ -140,6 +149,17 @@ void main() {
     vec3 B = fragBitangent;
     vec3 mapN = texture(normalMap, fragTexCoord).rgb * 2.0 - 1.0;
     N = perturbNormal(normalize(N), normalize(T), normalize(B), mapN);
+
+#ifdef PICTOR_WEATHERING
+    // Near-LOD procedural dirt & rust + per-mesh UV rust zones (pure GPU cloud FBM, zero textures)
+    applyProceduralWeathering(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                              albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_WOOD_AGING
+    // Near-LOD procedural wood aging (silvering, cracks, rot, peeling; zero textures)
+    applyProceduralWoodAging(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                             albedo, metallic, roughness, ao, N);
+#endif
 
     vec3 V = normalize(cameraPosition.xyz - fragWorldPos);
 

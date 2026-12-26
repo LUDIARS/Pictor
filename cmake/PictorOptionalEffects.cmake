@@ -29,9 +29,19 @@ if(PICTOR_ENABLE_DECALS)
         target_compile_options(pictor_decals PRIVATE /W4 /utf-8)
     endif()
     if(Vulkan_FOUND)
+        set(_decal_shaders
+            ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/decal.frag
+            ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/procedural_graffiti.frag
+            ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/procedural_claw_scar.frag
+            ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/procedural_bullet_hole.frag
+            ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/procedural_beam_scorch.frag
+            ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/procedural_explosion_char.frag
+            ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/fullscreen_quad.vert
+        )
         pictor_effect_shaders(pictor_decals
-            "${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/decal.frag;${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/fullscreen_quad.vert"
+            "${_decal_shaders}"
             "${CMAKE_CURRENT_BINARY_DIR}/shaders/decal"
-            "${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/decal_common.glsl")
+            "${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/decal_common.glsl"
+            "${CMAKE_CURRENT_SOURCE_DIR}/shaders/procedural_noise.glsl")
     endif()
 endif()

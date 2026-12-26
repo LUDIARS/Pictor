@@ -16,6 +16,7 @@ set(_postprocess_shaders
         ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/motion_blur_velocity.frag
         ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/taa_velocity.frag
         ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/lens_flare.frag
+        ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/procedural_lens_flare.frag
         ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/volumetric_fog.frag
         ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/ssgi_gather.frag
         ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/ssgi_apply.frag
@@ -27,4 +28,5 @@ set(_postprocess_shaders
         ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/dof.comp
         ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/gaussian_blur.comp
 )
-pictor_effect_shaders(pictor_postprocess "${_postprocess_shaders}" "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+pictor_effect_shaders(pictor_postprocess "${_postprocess_shaders}" "${CMAKE_CURRENT_BINARY_DIR}/shaders"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/procedural_noise.glsl")

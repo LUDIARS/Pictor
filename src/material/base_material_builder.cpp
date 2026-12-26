@@ -1,4 +1,4 @@
-﻿#include "pictor/material/base_material_builder.h"
+#include "pictor/material/base_material_builder.h"
 #include <algorithm>
 #include <functional>
 
@@ -110,6 +110,26 @@ BaseMaterialBuilder& BaseMaterialBuilder::enable_alpha_test(bool enabled) {
     return *this;
 }
 
+BaseMaterialBuilder& BaseMaterialBuilder::weathering(const ProceduralWeatheringParams& params) {
+    desc_.weathering = params;
+    if (params.is_enabled())
+        desc_.features |= MaterialFeature::PROCEDURAL_WEATHERING;
+    else
+        desc_.features &= ~MaterialFeature::PROCEDURAL_WEATHERING;
+    return *this;
+}
+
+BaseMaterialBuilder& BaseMaterialBuilder::enable_procedural_weathering(bool enabled) {
+    if (enabled) {
+        desc_.weathering.flags |= kWeatheringFlagEnabled;
+        desc_.features |= MaterialFeature::PROCEDURAL_WEATHERING;
+    } else {
+        desc_.weathering.flags &= ~kWeatheringFlagEnabled;
+        desc_.features &= ~MaterialFeature::PROCEDURAL_WEATHERING;
+    }
+    return *this;
+}
+
 BaseMaterialBuilder& BaseMaterialBuilder::enable_cast_shadow(bool enabled) {
     desc_.cast_shadow = enabled;
     if (enabled)
@@ -147,6 +167,7 @@ uint32_t BaseMaterialBuilder::compute_features() const {
     if (desc_.ao_texture       != INVALID_TEXTURE) f |= MaterialFeature::AO_MAP;
     if (desc_.emissive_texture != INVALID_TEXTURE) f |= MaterialFeature::EMISSIVE_MAP;
     if (desc_.alpha_cutoff > 0.0f)                  f |= MaterialFeature::ALPHA_TEST;
+    if (desc_.weathering.is_enabled())              f |= MaterialFeature::PROCEDURAL_WEATHERING;
 
     // Shadow flags from descriptor booleans
     if (desc_.cast_shadow)    f |= MaterialFeature::CAST_SHADOW;
@@ -198,6 +219,9 @@ PassMaterialVariant BaseMaterialBuilder::build_variant(
         v.metallic  = desc_.metallic;
         v.roughness = desc_.roughness;
     }
+    if (active & MaterialFeature::PROCEDURAL_WEATHERING) {
+        v.weathering = desc_.weathering;
+    }
 
     // Keys
     v.shader_key   = compute_shader_key(pass, active);
@@ -219,9 +243,9 @@ uint64_t BaseMaterialBuilder::compute_shader_key(PassType pass, uint32_t variant
     key |= static_cast<uint64_t>(pass) << 56;
 
     // Pack feature bits into the permutation selector.
-    // Lower 12 bits of features map to unique shader variants
-    // (includes CAST_SHADOW and RECEIVE_SHADOW flags).
-    uint16_t perm = static_cast<uint16_t>(variant_features & 0x0FFF);
+    // Lower 13 bits of features map to unique shader variants
+    // (includes CAST_SHADOW, RECEIVE_SHADOW, and PROCEDURAL_WEATHERING flags).
+    uint16_t perm = static_cast<uint16_t>(variant_features & 0x1FFF);
     key |= static_cast<uint64_t>(perm) << 40;
 
     return key;
