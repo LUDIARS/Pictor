@@ -88,28 +88,47 @@ void main() {
     // 2. Spectral Diffraction Halo Ring
     if (halo_intensity > 0.0) {
         vec2 haloUV = inUV - radialDir * halo_radius;
-        float ring = clamp(1.0 - abs(radialDist - halo_radius) * 8.5, 0.0, 1.0);
+        float ring = clamp(1.0 - abs(radialDist - halo_radius) * 6.5, 0.0, 1.0);
         ring = ring * ring;
-        vec3 haloSample = sampleChromaticBloom(haloUV, radialDir, 0.012);
-        flare += haloSample * ring * halo_intensity;
+        vec3 haloSample = sampleChromaticBloom(haloUV, radialDir, 0.018);
+        flare += haloSample * ring * halo_intensity * 1.4;
     }
 
-    // 3. Procedural Anamorphic Horizontal Streak (cinema/night Shibuya neon look)
-    float anam = (anamorphic_strength > 0.0) ? anamorphic_strength : 0.35;
+    // 3. Procedural Anamorphic Horizontal Streak (13-tap wide cinema/Shibuya neon smear)
+    float anam = (anamorphic_strength > 0.0) ? anamorphic_strength : 0.45;
     vec3 streak = vec3(0.0);
-    for (int k = -3; k <= 3; ++k) {
+    for (int k = -6; k <= 6; ++k) {
         float fk = float(k);
-        vec2 suv = vec2(clamp(inUV.x + fk * 0.045, 0.0, 1.0), inUV.y);
-        float sw = exp(-abs(fk) * 0.55);
+        vec2 suv = vec2(clamp(inUV.x + fk * 0.036, 0.0, 1.0), inUV.y);
+        float sw = exp(-abs(fk) * 0.34);
         streak += texture(bloomTex, suv).rgb * sw;
     }
-    streak *= (1.0 / 4.2) * vec3(0.55, 0.78, 1.15) * anam;
-    flare += streak * 0.35;
+    streak *= (1.0 / 5.4) * vec3(0.45, 0.78, 1.25) * anam;
+    flare += streak * 0.55;
 
-    // 4. 6-Blade Starburst + Procedural Lens Dust Modulation
+    // 4. Local 6-Blade Hexagonal Starburst (6 radial diffraction axes around every bright source)
+    vec3 starRays = vec3(0.0);
+    const vec2 starDirs[3] = vec2[3](
+        vec2(1.0, 0.0),
+        vec2(0.5, 0.8660254),
+        vec2(-0.5, 0.8660254)
+    );
+    for (int d = 0; d < 3; ++d) {
+        vec2 dir = starDirs[d];
+        for (int k = -4; k <= 4; ++k) {
+            if (k == 0) continue;
+            float fk = float(k);
+            vec2 suv = clamp(inUV + dir * (fk * 0.022), vec2(0.0), vec2(1.0));
+            float w = exp(-abs(fk) * 0.58);
+            starRays += texture(bloomTex, suv).rgb * w;
+        }
+    }
+    starRays *= (1.0 / 9.0);
+
+    // 5. Screen-space aperture starburst & procedural lens dust modulation
     float star = proceduralStarburst(centered);
     float dust = proceduralLensDust(inUV);
-    flare *= (0.72 + 0.55 * dust);
+    flare = (flare + starRays * 0.65) * (0.78 + 0.48 * dust);
     flare += bloom * star * (0.45 + 0.35 * dust);
 
     outColor = vec4(bloom + flare * intensity, 1.0);

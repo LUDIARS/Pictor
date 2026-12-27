@@ -24,12 +24,13 @@ void main() {
                         : vec3(0.14, 0.13, 0.12);
     float craterDark  = clamp(params[1].a > 0.0 ? params[1].a : 0.85, 0.0, 1.0);
 
-    vec2  p     = s.uv * 2.0 - 1.0; // [-1, 1]^2
-    float r     = length(p) / blastRadius;
-    float angle = atan(p.y, p.x);
+    vec2  p    = s.uv * 2.0 - 1.0; // [-1, 1]^2
+    float lenP = length(p);
+    float r    = lenP / blastRadius;
+    vec2  dir  = (lenP > 1e-4) ? (p / lenP) : vec2(1.0, 0.0);
 
-    // Polar-warped cloud FBM for explosive outward soot streaks
-    vec2  polarP = vec2(angle * 3.2 + seed * 4.1, r * 2.4);
+    // Seamless circular-domain cloud FBM for explosive outward soot streaks (no -PI/+PI seam)
+    vec2  polarP = dir * 3.1 + vec2(r * 1.15 + seed * 4.1, seed * 2.7 - r * 0.65);
     float rayCloud = procCloudFbm2D(polarP, 4);
     float billow   = procCloudFbm2D(s.uv * 5.8 + vec2(seed * 8.3, seed * 3.7), 4);
     vec2  cells    = procCellular2D(s.uv * 11.0 + vec2(billow * 1.2));

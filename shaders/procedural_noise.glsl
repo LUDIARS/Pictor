@@ -154,8 +154,12 @@ vec3 procPerturbNormal(vec3 worldPos, vec3 N, float heightField, float strength)
     float det = dot(dPosX, r1);
     if (abs(det) < 1e-8) return N;
 
-    vec3 surfGrad = sign(det) * (dHx * r1 + dHy * r2);
-    return normalize(abs(det) * N - surfGrad * strength);
+    // Convert heightField slope (units/m) to realistic millimeter-scale micro-relief
+    vec3 grad = (sign(det) / abs(det)) * (dHx * r1 + dHy * r2);
+    float maxSlope = 2.5;
+    float gLen = length(grad);
+    if (gLen > maxSlope) grad *= (maxSlope / gLen);
+    return normalize(N - grad * (strength * 0.06));
 }
 
 #endif // PICTOR_PROCEDURAL_NOISE_GLSL

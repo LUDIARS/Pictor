@@ -87,17 +87,18 @@ void evaluateMeshRustZones(
         vec2 dBox = max(max(-rel, rel - vec2(1.0)), vec2(0.0));
         float distOutside = length(dBox);
 
-        // Cloud FBM noise warps the zone boundary organically (zero textures)
-        vec3 pZone = worldPos * (baseScale * 1.35) + warpVec + vec3(zSeed * 13.7, zSeed * 7.3, zSeed * 19.1);
+        // Multi-scale cloud FBM warps the zone boundary organically (zero textures)
+        vec3 pZone = worldPos * (baseScale * 1.45) + warpVec * 0.75 + vec3(zSeed * 13.7, zSeed * 7.3, zSeed * 19.1);
         float cloud = procCloudFbm3D(pZone, octaves);
-        float edgeNoise = (cloud - 0.5) * (0.55 * zSoft);
+        float finePits = procValueNoise3D(pZone * 4.8);
+        float edgeNoise = (cloud - 0.5) * (0.95 * zSoft) + (finePits - 0.5) * (0.28 * zSoft);
 
-        float shapeMask = 1.0 - smoothstep(0.0, zSoft, distOutside + edgeNoise);
-        float localRust = shapeMask * smoothstep(0.28, 0.76, cloud + 0.25 * zInt) * zInt;
+        float shapeMask = 1.0 - smoothstep(0.0, max(zSoft, 0.08), distOutside + edgeNoise);
+        float localRust = shapeMask * smoothstep(0.24, 0.74, cloud * 0.8 + finePits * 0.2 + 0.24 * zInt) * zInt;
 
         if (localRust > outZoneMask) {
             outZoneMask  = localRust;
-            outZoneField = cloud;
+            outZoneField = mix(cloud, finePits, 0.30);
         }
         outZoneRoughness += zRough * localRust;
         accumWeight      += localRust;
@@ -197,16 +198,18 @@ void applyProceduralWeathering(
         float roughBase    = clamp(rustQuality.x > 0.0 ? rustQuality.x : 0.84, 0.35, 0.98);
         float albedoDarken = clamp(rustQuality.w, 0.0, 0.85);
 
-        vec3 pRust = worldPos * (baseScale * grainScale) + warpVec * 1.35 + vec3(23.7, 4.1, 19.3);
+        vec3 pRust = worldPos * (baseScale * grainScale) + warpVec * 0.85 + vec3(23.7, 4.1, 19.3);
         float rustCloud = procCloudFbm3D(pRust, octaves);
-        float rustGrain = procValueNoise3D(pRust * 3.7);
-        float rustField = clamp((rustCloud * 0.78 + rustGrain * 0.22 - 0.5) * blisterCont + 0.5, 0.0, 1.0);
+        float rustMid   = procValueNoise3D(pRust * 4.2);
+        float rustMicro = procValueNoise3D(pRust * 11.5);
+        float rustGrain = rustMid * 0.62 + rustMicro * 0.38;
+        float rustField = clamp((rustCloud * 0.72 + rustGrain * 0.28 - 0.5) * blisterCont + 0.5, 0.0, 1.0);
 
         float metalWeight = mix(1.0, smoothstep(0.15, 0.75, metallic), clamp(rustColorEdgeMetal.a, 0.0, 1.0));
         bool zonesOnly = (zoneHeader.z & 1u) != 0u;
         float globalRustMask = 0.0;
         if (!zonesOnly && rustInt > 0.0001) {
-            globalRustMask = smoothstep(0.46, 0.76, rustField * (0.85 + 0.35 * metalWeight));
+            globalRustMask = smoothstep(0.45, 0.76, rustField * (0.85 + 0.35 * metalWeight));
             globalRustMask = clamp(globalRustMask * metalWeight * rustInt, 0.0, 1.0);
         }
 
@@ -221,17 +224,17 @@ void applyProceduralWeathering(
 
         float rustMask = clamp(max(globalRustMask, zoneMask) * lodWeight, 0.0, 1.0);
         if (rustMask > 0.001) {
-            float combinedField = max(rustField, zoneField);
-            float coreMix = smoothstep(0.50, 0.80, combinedField);
+            float combinedField = mix(rustField, max(rustField, zoneField), 0.5);
+            float coreMix = smoothstep(0.42, 0.78, combinedField);
             vec3 rustAlbedo = mix(rustColorEdgeMetal.rgb, rustColorCoreIntensity.rgb, coreMix);
-            rustAlbedo *= (0.82 + 0.32 * rustGrain) * (1.0 - albedoDarken * 0.45);
+            rustAlbedo *= (0.76 + 0.42 * rustGrain) * (1.0 - albedoDarken * 0.45);
 
             float targetRough = mix(roughBase, 0.98, zoneRough * 0.65) + 0.08 * (rustGrain - 0.5);
             albedo    = mix(albedo, rustAlbedo, rustMask);
             roughness = mix(roughness, clamp(targetRough, 0.04, 1.0), rustMask);
             metallic  = mix(metallic, 0.0, rustMask); // oxidized rust is dielectric
-            ao        = mix(ao, ao * (1.0 - 0.25 * rustMask), rustMask);
-            heightForBump += rustMask * (rustGrain - 0.5) * (0.9 + 0.5 * zoneRough);
+            ao        = mix(ao, ao * (1.0 - 0.32 * rustMask), rustMask);
+            heightForBump += rustMask * ((rustGrain - 0.5) * 0.9 + (combinedField - 0.5) * 0.4) * (0.8 + 0.5 * zoneRough);
         }
     }
 
