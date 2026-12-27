@@ -14,6 +14,7 @@
 #include "pictor/material/base_material_builder.h"
 #include "pictor/material/material_serializer.h"
 #include "pictor/material/procedural_natural_aging.h"
+#include "pictor/material/procedural_surface_patterns.h"
 #include "pictor/material/procedural_weathering.h"
 #include "pictor/material/procedural_wood_aging.h"
 #include "test_common.h"
@@ -242,6 +243,17 @@ int main() {
         check_lod_gate(ProceduralWetnessParams::shibuya_rainstorm(),               "wetness enabled");
         check_lod_gate(ProceduralAsphaltWearParams::shibuya_crossing_asphalt(),    "asphalt wear enabled");
         check_lod_gate(ProceduralGlassWeatheringParams::storefront_condensation(), "glass weathering enabled");
+
+        // 9. Substance Painter-Style Surface Pattern Pack (8 UBOs with per-pixel BumpMap)
+        check_lod_gate(ProceduralKaijuSkinParams::magma_kaiju_hide(),             "kaiju skin enabled");
+        check_lod_gate(ProceduralLedGlassParams::shibuya_neon_pebbled_led(),      "led pebbled glass enabled");
+        check_lod_gate(ProceduralLedGlassParams::optical_microlens_led(),         "led microlens glass enabled");
+        check_lod_gate(ProceduralBrushedMetalParams::stainless_hairline(),        "brushed metal enabled");
+        check_lod_gate(ProceduralDiamondPlateParams::industrial_walkway_steel(),  "diamond plate enabled");
+        check_lod_gate(ProceduralCarbonFiberParams::glossy_twill_2x2(),           "carbon fiber enabled");
+        check_lod_gate(ProceduralHammeredMetalParams::utility_box_enamel(),       "hammered metal enabled");
+        check_lod_gate(ProceduralPebbledLeatherParams::vintage_brown_leather(),   "pebbled leather enabled");
+        check_lod_gate(ProceduralTileMasonryParams::shibuya_building_tile(),      "tile masonry enabled");
     }
 
     return report("unit_procedural_weathering_test");

@@ -612,6 +612,22 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
         ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_asphalt_wear.frag
         ${CMAKE_SOURCE_DIR}/shaders/pbr_glass_weathering.frag
         ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_glass_weathering.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_kaiju_skin.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_kaiju_skin.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_led_glass.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_led_glass.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_brushed_metal.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_brushed_metal.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_diamond_plate.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_diamond_plate.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_carbon_fiber.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_carbon_fiber.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_hammered_metal.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_hammered_metal.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_pebbled_leather.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_pebbled_leather.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_tile_masonry.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_tile_masonry.frag
         ${CMAKE_SOURCE_DIR}/shaders/gi_probe_sample.comp
         ${CMAKE_SOURCE_DIR}/shaders/ssao_gen.comp
         ${CMAKE_SOURCE_DIR}/shaders/shadow_depth.vert
@@ -659,6 +675,14 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
         ${CMAKE_SOURCE_DIR}/shaders/procedural_wetness.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_asphalt_wear.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_glass_weathering.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_kaiju_skin.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_led_glass.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_brushed_metal.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_diamond_plate.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_carbon_fiber.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_hammered_metal.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_pebbled_leather.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_tile_masonry.glsl
         ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
         ${CMAKE_SOURCE_DIR}/shaders/velocity.glsl
     )

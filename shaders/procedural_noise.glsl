@@ -162,4 +162,13 @@ vec3 procPerturbNormal(vec3 worldPos, vec3 N, float heightField, float strength)
     return normalize(N - grad * (strength * 0.06));
 }
 
+// Per-pixel tangent-space procedural bump map (zero textures, no 2x2 quad blockiness)
+vec3 procBumpTBN(vec3 N, vec3 T, vec3 B, float dHdU, float dHdV, float strength) {
+    if (strength <= 1e-5) return N;
+    vec2 slope = vec2(dHdU, dHdV) * strength;
+    float sLen = length(slope);
+    if (sLen > 3.0) slope *= (3.0 / sLen);
+    return normalize(N - T * slope.x - B * slope.y);
+}
+
 #endif // PICTOR_PROCEDURAL_NOISE_GLSL
