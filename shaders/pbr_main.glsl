@@ -24,6 +24,24 @@
 #ifdef PICTOR_WOOD_AGING
 #include "procedural_wood_aging.glsl"
 #endif
+#ifdef PICTOR_CONCRETE_AGING
+#include "procedural_concrete_aging.glsl"
+#endif
+#ifdef PICTOR_PAINT_PEEL
+#include "procedural_paint_peel.glsl"
+#endif
+#ifdef PICTOR_MOSS_MILDEW
+#include "procedural_moss_mildew.glsl"
+#endif
+#ifdef PICTOR_WETNESS
+#include "procedural_wetness.glsl"
+#endif
+#ifdef PICTOR_ASPHALT_WEAR
+#include "procedural_asphalt_wear.glsl"
+#endif
+#ifdef PICTOR_GLASS_WEATHERING
+#include "procedural_glass_weathering.glsl"
+#endif
 
 // ============================================================
 // Fragment Input
@@ -159,6 +177,30 @@ void main() {
     // Near-LOD procedural wood aging (silvering, cracks, rot, peeling; zero textures)
     applyProceduralWoodAging(fragWorldPos, fragTexCoord, cameraPosition.xyz,
                              albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_CONCRETE_AGING
+    applyProceduralConcreteAging(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                                 albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_PAINT_PEEL
+    applyProceduralPaintPeel(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                             albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_MOSS_MILDEW
+    applyProceduralMossMildew(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                              albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_WETNESS
+    applyProceduralWetness(fragWorldPos, fragTexCoord, cameraPosition.xyz, time,
+                           albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_ASPHALT_WEAR
+    applyProceduralAsphaltWear(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                               albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_GLASS_WEATHERING
+    applyProceduralGlassWeathering(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                                   albedo, metallic, roughness, ao, N);
 #endif
 
     vec3 V = normalize(cameraPosition.xyz - fragWorldPos);

@@ -96,11 +96,11 @@ struct BeamScorchDecalParams {
 };
 
 struct ExplosionCharDecalParams {
-    float blast_radius   = 0.85f; // [0.2..1.0]
-    float ray_sharpness  = 0.70f; // [0..1]
+    float blast_radius    = 0.85f; // [0.2..1.0]
+    float ray_sharpness   = 0.70f; // [0..1]
     float ember_intensity = 0.40f; // [0..2]
-    float seed           = 1.0f;
-    float ash_tint[3]    = {0.14f, 0.13f, 0.12f};
+    float seed            = 1.0f;
+    float ash_tint[3]     = {0.14f, 0.13f, 0.12f};
     float crater_darkness = 0.85f; // [0..1]
 
     void pack(float out[8]) const {
@@ -112,6 +112,46 @@ struct ExplosionCharDecalParams {
         out[5] = ash_tint[1];
         out[6] = ash_tint[2];
         out[7] = std::clamp(crater_darkness, 0.0f, 1.0f);
+    }
+};
+
+struct WaterStreakDecalParams {
+    float    stain_color[3] = {0.055f, 0.050f, 0.042f};
+    float    seed           = 1.0f;
+    uint32_t strand_count   = 8u;    // [3..14]
+    float    streak_length  = 0.85f; // [0.2..1.0]
+    float    oily_sheen     = 0.30f; // [0..1]
+    float    grime_density  = 0.82f; // [0.05..1.0]
+
+    void pack(float out[8]) const {
+        out[0] = stain_color[0];
+        out[1] = stain_color[1];
+        out[2] = stain_color[2];
+        out[3] = seed;
+        out[4] = static_cast<float>(std::clamp(strand_count, 3u, 14u));
+        out[5] = std::clamp(streak_length, 0.2f, 1.0f);
+        out[6] = std::clamp(oily_sheen, 0.0f, 1.0f);
+        out[7] = std::clamp(grime_density, 0.05f, 1.0f);
+    }
+};
+
+struct CrackDecalParams {
+    float crack_width    = 0.018f; // [0.005..0.06]
+    float branch_amount  = 0.80f;  // [0..1]
+    float chip_spread    = 0.62f;  // [0..1]
+    float seed           = 1.0f;
+    float chip_color[3]  = {0.42f, 0.40f, 0.37f};
+    float depth_darkness = 0.90f;  // [0..1]
+
+    void pack(float out[8]) const {
+        out[0] = std::clamp(crack_width, 0.005f, 0.06f);
+        out[1] = std::clamp(branch_amount, 0.0f, 1.0f);
+        out[2] = std::clamp(chip_spread, 0.0f, 1.0f);
+        out[3] = seed;
+        out[4] = chip_color[0];
+        out[5] = chip_color[1];
+        out[6] = chip_color[2];
+        out[7] = std::clamp(depth_darkness, 0.0f, 1.0f);
     }
 };
 

@@ -36,6 +36,8 @@ if(PICTOR_ENABLE_DECALS)
             ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/procedural_bullet_hole.frag
             ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/procedural_beam_scorch.frag
             ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/procedural_explosion_char.frag
+            ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/procedural_water_streak.frag
+            ${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal/procedural_crack_decal.frag
             ${CMAKE_CURRENT_SOURCE_DIR}/shaders/postprocess/fullscreen_quad.vert
         )
         pictor_effect_shaders(pictor_decals

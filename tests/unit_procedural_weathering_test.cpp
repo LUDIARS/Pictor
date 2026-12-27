@@ -13,6 +13,7 @@
 #include "pictor/decal/procedural_decal_params.h"
 #include "pictor/material/base_material_builder.h"
 #include "pictor/material/material_serializer.h"
+#include "pictor/material/procedural_natural_aging.h"
 #include "pictor/material/procedural_weathering.h"
 #include "pictor/material/procedural_wood_aging.h"
 #include "test_common.h"
@@ -212,6 +213,35 @@ int main() {
         ex.pack(p);
         PT_ASSERT(std::fabs(p[0] - 1.0f) <= 1e-5f, "explosion blast_radius clamped to 1.0");
         PT_ASSERT(std::fabs(p[7] - 0.85f) <= 1e-5f, "explosion crater_darkness packed");
+
+        WaterStreakDecalParams ws;
+        ws.strand_count = 30u; // clamped to 14
+        ws.pack(p);
+        PT_ASSERT(std::fabs(p[4] - 14.0f) <= 1e-5f, "water streak strand_count clamped to 14");
+        PT_ASSERT(std::fabs(p[5] - 0.85f) <= 1e-5f, "water streak length packed");
+
+        CrackDecalParams ck;
+        ck.crack_width = 0.001f; // clamped to 0.005
+        ck.pack(p);
+        PT_ASSERT(std::fabs(p[0] - 0.005f) <= 1e-5f, "crack width clamped to 0.005");
+        PT_ASSERT(std::fabs(p[1] - 0.80f) <= 1e-5f, "crack branch_amount packed");
+    }
+
+    // 8. Natural Aging Pack (6 PBR UBOs, strict Near-LOD0 gating & presets)
+    {
+        auto check_lod_gate = [](const auto& params, const char* label) {
+            PT_ASSERT(params.is_enabled(), label);
+            PT_ASSERT(std::fabs(natural_aging_lod_weight(0u, 6.0f, params) - 1.0f) <= 1e-6f, "LOD0 near full weight");
+            PT_ASSERT(std::fabs(natural_aging_lod_weight(0u, 24.0f, params) - 0.5f) <= 1e-5f, "LOD0 midpoint 0.5");
+            PT_ASSERT_OP(natural_aging_lod_weight(0u, 30.0f, params), ==, 0.0f, "LOD0 cut off at 30m");
+            PT_ASSERT_OP(natural_aging_lod_weight(1u, 3.0f, params), ==, 0.0f, "LOD1 strictly skipped");
+        };
+        check_lod_gate(ProceduralConcreteAgingParams::shibuya_overpass_concrete(), "concrete aging enabled");
+        check_lod_gate(ProceduralPaintPeelParams::shibuya_shutter_peel(),          "paint peel enabled");
+        check_lod_gate(ProceduralMossMildewParams::damp_alley_wall(),              "moss mildew enabled");
+        check_lod_gate(ProceduralWetnessParams::shibuya_rainstorm(),               "wetness enabled");
+        check_lod_gate(ProceduralAsphaltWearParams::shibuya_crossing_asphalt(),    "asphalt wear enabled");
+        check_lod_gate(ProceduralGlassWeatheringParams::storefront_condensation(), "glass weathering enabled");
     }
 
     return report("unit_procedural_weathering_test");

@@ -600,6 +600,18 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
         ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_weathering.frag
         ${CMAKE_SOURCE_DIR}/shaders/pbr_wood_aging.frag
         ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_wood_aging.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_concrete_aging.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_concrete_aging.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_paint_peel.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_paint_peel.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_moss_mildew.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_moss_mildew.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_wetness.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_wetness.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_asphalt_wear.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_asphalt_wear.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_glass_weathering.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_glass_weathering.frag
         ${CMAKE_SOURCE_DIR}/shaders/gi_probe_sample.comp
         ${CMAKE_SOURCE_DIR}/shaders/ssao_gen.comp
         ${CMAKE_SOURCE_DIR}/shaders/shadow_depth.vert
@@ -641,6 +653,12 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
         ${CMAKE_SOURCE_DIR}/shaders/procedural_noise.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_weathering.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_wood_aging.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_concrete_aging.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_paint_peel.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_moss_mildew.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_wetness.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_asphalt_wear.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_glass_weathering.glsl
         ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
         ${CMAKE_SOURCE_DIR}/shaders/velocity.glsl
     )
