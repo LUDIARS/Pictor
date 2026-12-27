@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "pictor/material/material_property.h"
 #include <array>
@@ -71,6 +71,14 @@ public:
     BaseMaterialBuilder& enable_two_sided(bool enabled = true);
     BaseMaterialBuilder& enable_vertex_color(bool enabled = true);
     BaseMaterialBuilder& enable_alpha_test(bool enabled = true);
+
+    // --- Procedural weathering (LOD-gated GPU cloud-noise dirt & rust) ---
+
+    /// Configure LOD-gated procedural dirt/rust parameters (no textures required).
+    BaseMaterialBuilder& weathering(const ProceduralWeatheringParams& params);
+
+    /// Explicitly toggle the PROCEDURAL_WEATHERING feature flag.
+    BaseMaterialBuilder& enable_procedural_weathering(bool enabled = true);
 
     // --- Shadow configuration ---
 

@@ -596,6 +596,50 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
         ${CMAKE_SOURCE_DIR}/shaders/pbr.vert
         ${CMAKE_SOURCE_DIR}/shaders/pbr.frag
         ${CMAKE_SOURCE_DIR}/shaders/pbr_gi.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_weathering.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_weathering.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_wood_aging.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_wood_aging.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_concrete_aging.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_concrete_aging.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_paint_peel.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_paint_peel.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_moss_mildew.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_moss_mildew.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_wetness.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_wetness.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_asphalt_wear.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_asphalt_wear.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_glass_weathering.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_glass_weathering.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_kaiju_skin.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_kaiju_skin.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_led_glass.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_led_glass.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_brushed_metal.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_brushed_metal.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_diamond_plate.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_diamond_plate.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_carbon_fiber.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_carbon_fiber.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_hammered_metal.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_hammered_metal.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_pebbled_leather.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_pebbled_leather.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_tile_masonry.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_tile_masonry.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_kaiju_layered.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_kaiju_layered.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_stitched_leather.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_stitched_leather.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_woven_fabric.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_woven_fabric.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_knit_fabric.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_knit_fabric.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_twisted_rope.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_twisted_rope.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_fur_coat.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_fur_coat.frag
         ${CMAKE_SOURCE_DIR}/shaders/gi_probe_sample.comp
         ${CMAKE_SOURCE_DIR}/shaders/ssao_gen.comp
         ${CMAKE_SOURCE_DIR}/shaders/shadow_depth.vert
@@ -633,6 +677,31 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
     set(PICTOR_GLSL_INCLUDES
         ${CMAKE_SOURCE_DIR}/shaders/common.glsl
         ${CMAKE_SOURCE_DIR}/shaders/gi.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_main.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_noise.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_weathering.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_wood_aging.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_concrete_aging.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_paint_peel.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_moss_mildew.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_wetness.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_asphalt_wear.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_glass_weathering.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_kaiju_skin.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_kaiju_pulse.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_kaiju_scars.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_led_glass.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_brushed_metal.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_diamond_plate.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_carbon_fiber.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_hammered_metal.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_pebbled_leather.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_tile_masonry.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_stitched_leather.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_woven_fabric.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_knit_fabric.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_twisted_rope.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_fur_coat.glsl
         ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
         ${CMAKE_SOURCE_DIR}/shaders/velocity.glsl
     )

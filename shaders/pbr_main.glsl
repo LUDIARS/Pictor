@@ -4,16 +4,87 @@
 // Supports: CSM shadow mapping with PCF/PCSS soft shadows.
 //
 // エントリは薄いラッパから include される:
-//   pbr.frag    — 従来どおり (GI 無し、 既存ホスト非破壊)
-//   pbr_gi.frag — PICTOR_GI define 付き。 probe grid の間接光 (gi.glsl、
-//                 set 2 binding 2/3) を ambient 項へ加算する opt-in 経路
-//                 (spec/feature/gi-bake-realtime-design.md §2.5)。
+//   pbr.frag               — 従来どおり (GI 無し、 既存ホスト非破壊)
+//   pbr_gi.frag            — PICTOR_GI define 付き。 probe grid の間接光 (gi.glsl、
+//                            set 2 binding 2/3) を ambient 項へ加算する opt-in 経路
+//                            (spec/feature/gi-bake-realtime-design.md §2.5)。
+//   pbr_weathering.frag    — PICTOR_WEATHERING define 付き。 GPU 雲状ノイズの近景 LOD 限定
+//                            汚れ・サビ (procedural_weathering.glsl、 set 1 binding 6)。
+//   pbr_gi_weathering.frag — PICTOR_GI + PICTOR_WEATHERING 併用経路。
 // #version / #extension はラッパ側が宣言する。
 
 #include "common.glsl"
 #include "shadow.glsl"
 #ifdef PICTOR_GI
 #include "gi.glsl"
+#endif
+#ifdef PICTOR_WEATHERING
+#include "procedural_weathering.glsl"
+#endif
+#ifdef PICTOR_WOOD_AGING
+#include "procedural_wood_aging.glsl"
+#endif
+#ifdef PICTOR_CONCRETE_AGING
+#include "procedural_concrete_aging.glsl"
+#endif
+#ifdef PICTOR_PAINT_PEEL
+#include "procedural_paint_peel.glsl"
+#endif
+#ifdef PICTOR_MOSS_MILDEW
+#include "procedural_moss_mildew.glsl"
+#endif
+#ifdef PICTOR_WETNESS
+#include "procedural_wetness.glsl"
+#endif
+#ifdef PICTOR_ASPHALT_WEAR
+#include "procedural_asphalt_wear.glsl"
+#endif
+#ifdef PICTOR_GLASS_WEATHERING
+#include "procedural_glass_weathering.glsl"
+#endif
+#ifdef PICTOR_KAIJU_SKIN
+#include "procedural_kaiju_skin.glsl"
+#endif
+#ifdef PICTOR_LED_GLASS
+#include "procedural_led_glass.glsl"
+#endif
+#ifdef PICTOR_BRUSHED_METAL
+#include "procedural_brushed_metal.glsl"
+#endif
+#ifdef PICTOR_DIAMOND_PLATE
+#include "procedural_diamond_plate.glsl"
+#endif
+#ifdef PICTOR_CARBON_FIBER
+#include "procedural_carbon_fiber.glsl"
+#endif
+#ifdef PICTOR_HAMMERED_METAL
+#include "procedural_hammered_metal.glsl"
+#endif
+#ifdef PICTOR_PEBBLED_LEATHER
+#include "procedural_pebbled_leather.glsl"
+#endif
+#ifdef PICTOR_TILE_MASONRY
+#include "procedural_tile_masonry.glsl"
+#endif
+#ifdef PICTOR_KAIJU_LAYERED
+#include "procedural_kaiju_skin.glsl"
+#include "procedural_kaiju_scars.glsl"
+#include "procedural_kaiju_pulse.glsl"
+#endif
+#ifdef PICTOR_STITCHED_LEATHER
+#include "procedural_stitched_leather.glsl"
+#endif
+#ifdef PICTOR_WOVEN_FABRIC
+#include "procedural_woven_fabric.glsl"
+#endif
+#ifdef PICTOR_KNIT_FABRIC
+#include "procedural_knit_fabric.glsl"
+#endif
+#ifdef PICTOR_TWISTED_ROPE
+#include "procedural_twisted_rope.glsl"
+#endif
+#ifdef PICTOR_FUR_COAT
+#include "procedural_fur_coat.glsl"
 #endif
 
 // ============================================================
@@ -140,6 +211,108 @@ void main() {
     vec3 B = fragBitangent;
     vec3 mapN = texture(normalMap, fragTexCoord).rgb * 2.0 - 1.0;
     N = perturbNormal(normalize(N), normalize(T), normalize(B), mapN);
+
+#ifdef PICTOR_WEATHERING
+    // Near-LOD procedural dirt & rust + per-mesh UV rust zones (pure GPU cloud FBM, zero textures)
+    applyProceduralWeathering(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                              albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_WOOD_AGING
+    // Near-LOD procedural wood aging (silvering, cracks, rot, peeling; zero textures)
+    applyProceduralWoodAging(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                             albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_CONCRETE_AGING
+    applyProceduralConcreteAging(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                                 albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_PAINT_PEEL
+    applyProceduralPaintPeel(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                             albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_MOSS_MILDEW
+    applyProceduralMossMildew(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                              albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_WETNESS
+    applyProceduralWetness(fragWorldPos, fragTexCoord, cameraPosition.xyz, time,
+                           albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_ASPHALT_WEAR
+    applyProceduralAsphaltWear(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                               albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_GLASS_WEATHERING
+    applyProceduralGlassWeathering(fragWorldPos, fragTexCoord, cameraPosition.xyz,
+                                   albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_KAIJU_SKIN
+    applyProceduralKaijuSkin(fragWorldPos, fragTexCoord, cameraPosition.xyz, time, T, B,
+                             albedo, metallic, roughness, ao, emissive, N);
+#endif
+#ifdef PICTOR_LED_GLASS
+    applyProceduralLedGlass(fragWorldPos, fragTexCoord, cameraPosition.xyz, time, T, B,
+                            albedo, metallic, roughness, ao, emissive, N);
+#endif
+#ifdef PICTOR_BRUSHED_METAL
+    applyProceduralBrushedMetal(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                                albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_DIAMOND_PLATE
+    applyProceduralDiamondPlate(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                                albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_CARBON_FIBER
+    applyProceduralCarbonFiber(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                               albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_HAMMERED_METAL
+    applyProceduralHammeredMetal(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                                 albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_PEBBLED_LEATHER
+    applyProceduralPebbledLeather(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                                  albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_TILE_MASONRY
+    applyProceduralTileMasonry(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                               albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_KAIJU_LAYERED
+    {
+        float kaijuCrevice = 0.0;
+        float kaijuWound   = 0.0;
+        // Layer 1: Armored hide scales + micro-wrinkle BumpMap
+        applyProceduralKaijuHideLayer(fragWorldPos, fragTexCoord, cameraPosition.xyz, time, T, B,
+                                      albedo, metallic, roughness, ao, emissive, N, kaijuCrevice);
+        // Layer 2: Battle scars, chipped scales + carved slash BumpMap
+        applyProceduralKaijuScarsLayer(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                                       albedo, metallic, roughness, ao, N, kaijuWound);
+        // Layer 3: Pulsing bio-luminescence & traveling charge wave leaking through crevices + fresh wounds
+        applyProceduralKaijuPulseLayer(fragWorldPos, fragTexCoord, cameraPosition.xyz, time,
+                                       kaijuCrevice, kaijuWound, albedo, emissive);
+    }
+#endif
+#ifdef PICTOR_STITCHED_LEATHER
+    applyProceduralStitchedLeather(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                                   albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_WOVEN_FABRIC
+    applyProceduralWovenFabric(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                               albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_KNIT_FABRIC
+    applyProceduralKnitFabric(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                              albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_TWISTED_ROPE
+    applyProceduralTwistedRope(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                               albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_FUR_COAT
+    applyProceduralFurCoat(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                           albedo, metallic, roughness, ao, N);
+#endif
 
     vec3 V = normalize(cameraPosition.xyz - fragWorldPos);
 

@@ -295,6 +295,55 @@ void apply_root_key(Parser& pr, const std::string& key,
             return;
         }
     }
+    if (key == "weathering") {
+        if (!pr.expect('{')) return;
+        pr.skip_ws();
+        if (pr.consume('}')) return;
+        auto& w = out.weathering;
+        while (true) {
+            std::string sub;
+            if (!pr.parse_string(sub)) return;
+            if (!pr.expect(':')) return;
+            if (sub == "dirt_color") {
+                pr.parse_number_array(w.dirt_color, 3);
+            } else if (sub == "rust_color_core") {
+                pr.parse_number_array(w.rust_color_core, 3);
+            } else if (sub == "rust_color_edge") {
+                pr.parse_number_array(w.rust_color_edge, 3);
+            } else if (sub == "enabled") {
+                bool b = false;
+                if (pr.parse_bool(b)) {
+                    if (b) w.flags |= kWeatheringFlagEnabled;
+                    else   w.flags &= ~kWeatheringFlagEnabled;
+                }
+            } else {
+                double v = 0.0;
+                if (pr.parse_number(v)) {
+                    if      (sub == "dirt_intensity")         w.dirt_intensity         = static_cast<float>(v);
+                    else if (sub == "rust_intensity")         w.rust_intensity         = static_cast<float>(v);
+                    else if (sub == "rust_metallic_affinity") w.rust_metallic_affinity = static_cast<float>(v);
+                    else if (sub == "world_scale")            w.world_scale            = static_cast<float>(v);
+                    else if (sub == "dirt_streak_y")          w.dirt_streak_y          = static_cast<float>(v);
+                    else if (sub == "cloud_warp")             w.cloud_warp             = static_cast<float>(v);
+                    else if (sub == "bump_strength")          w.bump_strength          = static_cast<float>(v);
+                    else if (sub == "lod_fade_start")         w.lod_fade_start         = static_cast<float>(v);
+                    else if (sub == "lod_fade_end")           w.lod_fade_end           = static_cast<float>(v);
+                    else if (sub == "cavity_up_bias")         w.cavity_up_bias         = static_cast<float>(v);
+                    else if (sub == "ground_splash_height")   w.ground_splash_height   = static_cast<float>(v);
+                    else if (sub == "rust_roughness_base")    w.rust_roughness_base    = static_cast<float>(v);
+                    else if (sub == "rust_grain_scale")       w.rust_grain_scale       = static_cast<float>(v);
+                    else if (sub == "rust_blister_contrast")  w.rust_blister_contrast  = static_cast<float>(v);
+                    else if (sub == "rust_albedo_darken")     w.rust_albedo_darken     = static_cast<float>(v);
+                    else if (sub == "max_lod")                w.max_lod                = static_cast<uint32_t>(v);
+                    else if (sub == "max_octaves")            w.max_octaves            = static_cast<uint32_t>(v);
+                }
+            }
+            if (pr.consume(',')) continue;
+            if (pr.consume('}')) return;
+            pr.fail("expected , or }");
+            return;
+        }
+    }
     // Unknown root key: skip its value.
     pr.skip_value();
 }
@@ -305,7 +354,7 @@ void apply_root_key(Parser& pr, const std::string& key,
 
 std::string to_material_json(const MaterialDesc& desc, const std::string& name) {
     std::string out;
-    out.reserve(512);
+    out.reserve(768);
     out += "{\n";
     out += "  \"version\": 1,\n";
     if (!name.empty()) {
@@ -338,6 +387,48 @@ std::string to_material_json(const MaterialDesc& desc, const std::string& name) 
     out += "    \"normal_scale\": "; emit_number(out, desc.normal_scale); out += ",\n";
     out += "    \"ao_strength\":  "; emit_number(out, desc.ao_strength);  out += "\n";
     out += "  },\n";
+
+    const bool has_weathering = desc.weathering.is_enabled()
+        || ((desc.features & MaterialFeature::PROCEDURAL_WEATHERING) != 0u);
+    if (has_weathering) {
+        const auto& w = desc.weathering;
+        out += "  \"weathering\": {\n";
+        out += "    \"enabled\": "; out += ((w.flags & kWeatheringFlagEnabled) != 0u) ? "true" : "false"; out += ",\n";
+        out += "    \"dirt_color\": [";
+        emit_number(out, w.dirt_color[0]); out += ", ";
+        emit_number(out, w.dirt_color[1]); out += ", ";
+        emit_number(out, w.dirt_color[2]); out += "],\n";
+        out += "    \"dirt_intensity\": ";         emit_number(out, w.dirt_intensity);         out += ",\n";
+        out += "    \"rust_color_core\": [";
+        emit_number(out, w.rust_color_core[0]); out += ", ";
+        emit_number(out, w.rust_color_core[1]); out += ", ";
+        emit_number(out, w.rust_color_core[2]); out += "],\n";
+        out += "    \"rust_intensity\": ";         emit_number(out, w.rust_intensity);         out += ",\n";
+        out += "    \"rust_color_edge\": [";
+        emit_number(out, w.rust_color_edge[0]); out += ", ";
+        emit_number(out, w.rust_color_edge[1]); out += ", ";
+        emit_number(out, w.rust_color_edge[2]); out += "],\n";
+        out += "    \"rust_metallic_affinity\": "; emit_number(out, w.rust_metallic_affinity); out += ",\n";
+        out += "    \"world_scale\": ";            emit_number(out, w.world_scale);            out += ",\n";
+        out += "    \"dirt_streak_y\": ";          emit_number(out, w.dirt_streak_y);          out += ",\n";
+        out += "    \"cloud_warp\": ";             emit_number(out, w.cloud_warp);             out += ",\n";
+        out += "    \"bump_strength\": ";          emit_number(out, w.bump_strength);          out += ",\n";
+        out += "    \"lod_fade_start\": ";         emit_number(out, w.lod_fade_start);         out += ",\n";
+        out += "    \"lod_fade_end\": ";           emit_number(out, w.lod_fade_end);           out += ",\n";
+        out += "    \"cavity_up_bias\": ";         emit_number(out, w.cavity_up_bias);         out += ",\n";
+        out += "    \"ground_splash_height\": ";   emit_number(out, w.ground_splash_height);   out += ",\n";
+        out += "    \"rust_roughness_base\": ";    emit_number(out, w.rust_roughness_base);    out += ",\n";
+        out += "    \"rust_grain_scale\": ";       emit_number(out, w.rust_grain_scale);       out += ",\n";
+        out += "    \"rust_blister_contrast\": ";  emit_number(out, w.rust_blister_contrast);  out += ",\n";
+        out += "    \"rust_albedo_darken\": ";     emit_number(out, w.rust_albedo_darken);     out += ",\n";
+        {
+            char buf[64];
+            std::snprintf(buf, sizeof(buf), "    \"max_lod\": %u,\n    \"max_octaves\": %u\n",
+                          static_cast<unsigned>(w.max_lod), static_cast<unsigned>(w.max_octaves));
+            out += buf;
+        }
+        out += "  },\n";
+    }
 
     out += "  \"flags\": {\n";
     out += "    \"cast_shadow\":    ";  out += desc.cast_shadow ? "true" : "false";    out += ",\n";
