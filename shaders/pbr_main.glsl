@@ -66,6 +66,26 @@
 #ifdef PICTOR_TILE_MASONRY
 #include "procedural_tile_masonry.glsl"
 #endif
+#ifdef PICTOR_KAIJU_LAYERED
+#include "procedural_kaiju_skin.glsl"
+#include "procedural_kaiju_scars.glsl"
+#include "procedural_kaiju_pulse.glsl"
+#endif
+#ifdef PICTOR_STITCHED_LEATHER
+#include "procedural_stitched_leather.glsl"
+#endif
+#ifdef PICTOR_WOVEN_FABRIC
+#include "procedural_woven_fabric.glsl"
+#endif
+#ifdef PICTOR_KNIT_FABRIC
+#include "procedural_knit_fabric.glsl"
+#endif
+#ifdef PICTOR_TWISTED_ROPE
+#include "procedural_twisted_rope.glsl"
+#endif
+#ifdef PICTOR_FUR_COAT
+#include "procedural_fur_coat.glsl"
+#endif
 
 // ============================================================
 // Fragment Input
@@ -257,6 +277,41 @@ void main() {
 #ifdef PICTOR_TILE_MASONRY
     applyProceduralTileMasonry(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
                                albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_KAIJU_LAYERED
+    {
+        float kaijuCrevice = 0.0;
+        float kaijuWound   = 0.0;
+        // Layer 1: Armored hide scales + micro-wrinkle BumpMap
+        applyProceduralKaijuHideLayer(fragWorldPos, fragTexCoord, cameraPosition.xyz, time, T, B,
+                                      albedo, metallic, roughness, ao, emissive, N, kaijuCrevice);
+        // Layer 2: Battle scars, chipped scales + carved slash BumpMap
+        applyProceduralKaijuScarsLayer(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                                       albedo, metallic, roughness, ao, N, kaijuWound);
+        // Layer 3: Pulsing bio-luminescence & traveling charge wave leaking through crevices + fresh wounds
+        applyProceduralKaijuPulseLayer(fragWorldPos, fragTexCoord, cameraPosition.xyz, time,
+                                       kaijuCrevice, kaijuWound, albedo, emissive);
+    }
+#endif
+#ifdef PICTOR_STITCHED_LEATHER
+    applyProceduralStitchedLeather(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                                   albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_WOVEN_FABRIC
+    applyProceduralWovenFabric(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                               albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_KNIT_FABRIC
+    applyProceduralKnitFabric(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                              albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_TWISTED_ROPE
+    applyProceduralTwistedRope(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                               albedo, metallic, roughness, ao, N);
+#endif
+#ifdef PICTOR_FUR_COAT
+    applyProceduralFurCoat(fragWorldPos, fragTexCoord, cameraPosition.xyz, T, B,
+                           albedo, metallic, roughness, ao, N);
 #endif
 
     vec3 V = normalize(cameraPosition.xyz - fragWorldPos);

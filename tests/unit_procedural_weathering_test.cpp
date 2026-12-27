@@ -254,6 +254,17 @@ int main() {
         check_lod_gate(ProceduralHammeredMetalParams::utility_box_enamel(),       "hammered metal enabled");
         check_lod_gate(ProceduralPebbledLeatherParams::vintage_brown_leather(),   "pebbled leather enabled");
         check_lod_gate(ProceduralTileMasonryParams::shibuya_building_tile(),      "tile masonry enabled");
+        check_lod_gate(ProceduralKaijuPulseParams::magma_heartbeat(),             "kaiju magma pulse enabled");
+        check_lod_gate(ProceduralKaijuPulseParams::atomic_charge_wave(),          "kaiju atomic pulse enabled");
+        check_lod_gate(ProceduralKaijuScarsParams::battle_veteran_scars(),        "kaiju battle scars enabled");
+        check_lod_gate(ProceduralStitchedLeatherParams::saddle_stitched_bag(),    "stitched leather enabled");
+        check_lod_gate(ProceduralWovenFabricParams::indigo_denim_twill(),         "indigo denim enabled");
+        check_lod_gate(ProceduralWovenFabricParams::heavy_cotton_canvas(),        "cotton canvas enabled");
+        check_lod_gate(ProceduralKnitFabricParams::wool_sweater_knit(),           "wool knit enabled");
+        check_lod_gate(ProceduralTwistedRopeParams::shimenawa_hemp_rope(),        "twisted rope enabled");
+        check_lod_gate(ProceduralFurCoatParams::plush_toy_fur(),                  "plush toy fur enabled");
+        check_lod_gate(ProceduralFurCoatParams::bird_plumage_fur(),               "bird plumage fur enabled");
+        check_lod_gate(ProceduralFurCoatParams::cat_dog_pet_fur(),                "cat/dog pet fur enabled");
     }
 
     return report("unit_procedural_weathering_test");

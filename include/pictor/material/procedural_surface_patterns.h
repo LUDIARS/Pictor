@@ -336,4 +336,339 @@ struct alignas(16) ProceduralTileMasonryParams {
 static_assert(sizeof(ProceduralTileMasonryParams) == 80);
 static_assert(alignof(ProceduralTileMasonryParams) == 16);
 
+// ------------------------------------------------------------
+// 9. Layered Kaiju — Bio-Luminescent Pulse Layer (set=1, binding=7, 80 B)
+//    shaders/procedural_kaiju_pulse.glsl (pbr_kaiju_layered.frag)
+// ------------------------------------------------------------
+struct alignas(16) ProceduralKaijuPulseParams {
+    float core_glow_color[3] = {1.0f, 0.42f, 0.06f};
+    float pulse_intensity    = 0.0f; // [0..6] HDR emissive multiplier
+
+    float edge_glow_color[3] = {0.88f, 0.12f, 0.02f};
+    float wound_glow_boost   = 1.85f; // extra brightness leaking out of fresh scars
+
+    float pulse_speed        = 1.45f;
+    float wave_frequency     = 2.60f;
+    float heartbeat_sharpness = 2.80f;
+    float time_override      = -1.0f; // <0 uses SceneParams.time
+
+    float lod_fade_start     = 18.0f;
+    float lod_fade_end       = 30.0f;
+    float subdermal_vein_int = 0.65f;
+    float subsurface_bleed   = 0.55f;
+
+    uint32_t current_lod = 0u;
+    uint32_t max_lod     = 0u;
+    uint32_t max_octaves = 4u;
+    uint32_t flags       = 0u;
+
+    bool is_enabled() const {
+        return (flags & kNaturalAgingFlagEnabled) != 0u && pulse_intensity > 0.0f;
+    }
+
+    static ProceduralKaijuPulseParams magma_heartbeat(float intensity = 2.6f) {
+        ProceduralKaijuPulseParams p;
+        p.pulse_intensity = std::max(intensity, 0.0f);
+        p.flags           = kNaturalAgingFlagEnabled;
+        return p;
+    }
+
+    static ProceduralKaijuPulseParams atomic_charge_wave(float intensity = 3.0f) {
+        ProceduralKaijuPulseParams p;
+        p.core_glow_color[0] = 0.25f; p.core_glow_color[1] = 0.85f; p.core_glow_color[2] = 1.00f;
+        p.edge_glow_color[0] = 0.05f; p.edge_glow_color[1] = 0.35f; p.edge_glow_color[2] = 0.95f;
+        p.pulse_intensity    = std::max(intensity, 0.0f);
+        p.wound_glow_boost   = 2.20f;
+        p.wave_frequency     = 3.20f;
+        p.flags              = kNaturalAgingFlagEnabled;
+        return p;
+    }
+};
+static_assert(sizeof(ProceduralKaijuPulseParams) == 80);
+static_assert(alignof(ProceduralKaijuPulseParams) == 16);
+
+// ------------------------------------------------------------
+// 10. Layered Kaiju — Battle Scars Layer + BumpMap (set=1, binding=8, 80 B)
+//     shaders/procedural_kaiju_scars.glsl (pbr_kaiju_layered.frag)
+// ------------------------------------------------------------
+struct alignas(16) ProceduralKaijuScarsParams {
+    float healed_color[3] = {0.42f, 0.37f, 0.34f};
+    float scar_intensity  = 0.0f; // [0..1]
+
+    float wound_color[3]  = {0.22f, 0.035f, 0.025f};
+    float wound_freshness = 0.65f; // [0=old calloused .. 1=fresh raw wound]
+
+    float scar_density   = 5.0f;   // [1..6] hero curved slashes + claw rakes
+    float slash_width    = 0.019f; // [0.005..0.06]
+    float chip_patch_int = 0.55f;  // [0..1] fine combat micro-fissures
+    float seed           = 2.3f;
+
+    float lod_fade_start = 18.0f;
+    float lod_fade_end   = 30.0f;
+    float welt_ridge     = 0.88f;  // [0..1] raised scar lip
+    float bump_strength  = 1.15f;
+
+    uint32_t current_lod = 0u;
+    uint32_t max_lod     = 0u;
+    uint32_t max_octaves = 4u;
+    uint32_t flags       = 0u;
+
+    bool is_enabled() const {
+        return (flags & kNaturalAgingFlagEnabled) != 0u && scar_intensity > 0.0f;
+    }
+
+    static ProceduralKaijuScarsParams battle_veteran_scars(float freshness = 0.72f) {
+        ProceduralKaijuScarsParams p;
+        p.scar_intensity  = 0.95f;
+        p.wound_freshness = std::clamp(freshness, 0.0f, 1.0f);
+        p.flags           = kNaturalAgingFlagEnabled;
+        return p;
+    }
+};
+static_assert(sizeof(ProceduralKaijuScarsParams) == 80);
+static_assert(alignof(ProceduralKaijuScarsParams) == 16);
+
+// ------------------------------------------------------------
+// 11. Stitched Leather Goods (shaders/procedural_stitched_leather.glsl)
+// ------------------------------------------------------------
+struct alignas(16) ProceduralStitchedLeatherParams {
+    float stitch_color[3]  = {0.86f, 0.78f, 0.62f};
+    float stitch_intensity = 0.95f;
+
+    float patina_color[3] = {0.36f, 0.21f, 0.11f};
+    float patina_wear     = 0.70f;
+
+    float grain_density    = 76.0f;
+    float panel_grid_scale = 2.0f;
+    float stitch_per_panel = 14.0f;
+    float double_stitch    = 1.0f; // 0=single, 1=double saddle stitch
+
+    float lod_fade_start = 18.0f;
+    float lod_fade_end   = 30.0f;
+    float base_roughness = 0.42f;
+    float bump_strength  = 0.95f;
+
+    uint32_t current_lod = 0u;
+    uint32_t max_lod     = 0u;
+    uint32_t max_octaves = 4u;
+    uint32_t flags       = 0u;
+
+    bool is_enabled() const { return (flags & kNaturalAgingFlagEnabled) != 0u; }
+
+    static ProceduralStitchedLeatherParams saddle_stitched_bag() {
+        ProceduralStitchedLeatherParams p;
+        p.flags = kNaturalAgingFlagEnabled;
+        return p;
+    }
+};
+static_assert(sizeof(ProceduralStitchedLeatherParams) == 80);
+static_assert(alignof(ProceduralStitchedLeatherParams) == 16);
+
+// ------------------------------------------------------------
+// 12. Woven Cloth / Denim / Canvas (shaders/procedural_woven_fabric.glsl)
+// ------------------------------------------------------------
+struct alignas(16) ProceduralWovenFabricParams {
+    float weft_color[3] = {0.56f, 0.60f, 0.66f};
+    float fuzz_sheen    = 0.76f;
+
+    float thread_density   = 128.0f;
+    float weave_type       = 1.0f; // 0=plain canvas, 1=2x1 denim twill
+    float yarn_twist       = 0.85f;
+    float fold_wrinkle_int = 0.60f;
+
+    float fade_wear_int   = 0.62f;
+    float thread_gap_dark = 0.65f;
+    float base_roughness  = 0.88f;
+    float weave_angle     = 0.0f;
+
+    float lod_fade_start = 18.0f;
+    float lod_fade_end   = 30.0f;
+    float pad0           = 0.0f;
+    float bump_strength  = 0.72f;
+
+    uint32_t current_lod = 0u;
+    uint32_t max_lod     = 0u;
+    uint32_t max_octaves = 4u;
+    uint32_t flags       = 0u;
+
+    bool is_enabled() const { return (flags & kNaturalAgingFlagEnabled) != 0u; }
+
+    static ProceduralWovenFabricParams indigo_denim_twill() {
+        ProceduralWovenFabricParams p;
+        p.weave_type = 1.0f;
+        p.flags      = kNaturalAgingFlagEnabled;
+        return p;
+    }
+
+    static ProceduralWovenFabricParams heavy_cotton_canvas() {
+        ProceduralWovenFabricParams p;
+        p.weft_color[0] = 0.62f; p.weft_color[1] = 0.57f; p.weft_color[2] = 0.46f;
+        p.thread_density = 96.0f;
+        p.weave_type     = 0.0f;
+        p.fade_wear_int  = 0.35f;
+        p.flags          = kNaturalAgingFlagEnabled;
+        return p;
+    }
+};
+static_assert(sizeof(ProceduralWovenFabricParams) == 80);
+static_assert(alignof(ProceduralWovenFabricParams) == 16);
+
+// ------------------------------------------------------------
+// 13. Knit / Wool Sweater Fabric (shaders/procedural_knit_fabric.glsl)
+// ------------------------------------------------------------
+struct alignas(16) ProceduralKnitFabricParams {
+    float yarn_alt_color[3] = {0.74f, 0.24f, 0.20f};
+    float wool_fuzz_sheen   = 0.85f;
+
+    float stitch_cols    = 24.0f;
+    float stitch_rows    = 32.0f;
+    float yarn_thickness = 0.35f;
+    float rib_accent     = 0.45f;
+
+    float ply_twist      = 0.85f;
+    float heather_mix    = 0.55f;
+    float base_roughness = 0.94f;
+    float gap_darkness   = 0.78f;
+
+    float lod_fade_start = 18.0f;
+    float lod_fade_end   = 30.0f;
+    float pad0           = 0.0f;
+    float bump_strength  = 0.90f;
+
+    uint32_t current_lod = 0u;
+    uint32_t max_lod     = 0u;
+    uint32_t max_octaves = 4u;
+    uint32_t flags       = 0u;
+
+    bool is_enabled() const { return (flags & kNaturalAgingFlagEnabled) != 0u; }
+
+    static ProceduralKnitFabricParams wool_sweater_knit() {
+        ProceduralKnitFabricParams p;
+        p.flags = kNaturalAgingFlagEnabled;
+        return p;
+    }
+};
+static_assert(sizeof(ProceduralKnitFabricParams) == 80);
+static_assert(alignof(ProceduralKnitFabricParams) == 16);
+
+// ------------------------------------------------------------
+// 14. Twisted Hemp / Shimenawa Rope (shaders/procedural_twisted_rope.glsl)
+// ------------------------------------------------------------
+struct alignas(16) ProceduralTwistedRopeParams {
+    float valley_color[3] = {0.10f, 0.075f, 0.045f};
+    float fiber_fuzz      = 0.85f;
+
+    float strand_count  = 3.0f;
+    float twist_rate    = 6.5f;
+    float fiber_density = 15.0f;
+    float rope_angle    = 0.0f;
+
+    float fray_roughness  = 0.95f;
+    float color_variation = 0.65f;
+    float valley_depth    = 0.88f;
+    float grime_int       = 0.35f;
+
+    float lod_fade_start = 18.0f;
+    float lod_fade_end   = 30.0f;
+    float pad0           = 0.0f;
+    float bump_strength  = 1.05f;
+
+    uint32_t current_lod = 0u;
+    uint32_t max_lod     = 0u;
+    uint32_t max_octaves = 4u;
+    uint32_t flags       = 0u;
+
+    bool is_enabled() const { return (flags & kNaturalAgingFlagEnabled) != 0u; }
+
+    static ProceduralTwistedRopeParams shimenawa_hemp_rope() {
+        ProceduralTwistedRopeParams p;
+        p.flags = kNaturalAgingFlagEnabled;
+        return p;
+    }
+};
+static_assert(sizeof(ProceduralTwistedRopeParams) == 80);
+static_assert(alignof(ProceduralTwistedRopeParams) == 16);
+
+// ------------------------------------------------------------
+// 15. 3-Type Procedural Fur Coat (shaders/procedural_fur_coat.glsl)
+//     Style 0 = Plush Toy, Style 1 = Bird Plumage, Style 2 = Cat/Dog Fur
+// ------------------------------------------------------------
+struct alignas(16) ProceduralFurCoatParams {
+    float tip_color[3]    = {0.92f, 0.78f, 0.62f};
+    float sheen_intensity = 0.72f;
+
+    float pattern_color[3]  = {0.12f, 0.08f, 0.05f};
+    float marking_intensity = 0.0f;
+
+    float fur_style       = 0.0f; // 0=Plush Toy, 1=Bird Plumage, 2=Cat/Dog Coat
+    float strand_density  = 72.0f;
+    float clump_scale     = 3.4f;
+    float groom_flow_warp = 0.75f;
+
+    float lod_fade_start = 18.0f;
+    float lod_fade_end   = 30.0f;
+    float rim_fuzz       = 0.85f;
+    float bump_strength  = 0.90f;
+
+    uint32_t current_lod = 0u;
+    uint32_t max_lod     = 0u;
+    uint32_t max_octaves = 4u;
+    uint32_t flags       = 0u;
+
+    bool is_enabled() const { return (flags & kNaturalAgingFlagEnabled) != 0u; }
+
+    /// 1) ぬいぐるみのファー (もこもこパイル＋強いベルベット逆光)
+    static ProceduralFurCoatParams plush_toy_fur() {
+        ProceduralFurCoatParams p;
+        p.tip_color[0]      = 0.96f; p.tip_color[1] = 0.84f; p.tip_color[2] = 0.72f;
+        p.sheen_intensity   = 0.65f;
+        p.pattern_color[0]  = 0.98f; p.pattern_color[1] = 0.90f; p.pattern_color[2] = 0.82f;
+        p.marking_intensity = 0.28f;
+        p.fur_style         = 0.0f;
+        p.strand_density    = 80.0f;
+        p.clump_scale       = 4.2f;
+        p.groom_flow_warp   = 0.45f;
+        p.rim_fuzz          = 0.95f;
+        p.bump_strength     = 0.85f;
+        p.flags             = kNaturalAgingFlagEnabled;
+        return p;
+    }
+
+    /// 2) 鳥の羽毛・ファー (重なり羽弁＋羽軸＋斜め羽枝バンプ＋構造色光沢)
+    static ProceduralFurCoatParams bird_plumage_fur() {
+        ProceduralFurCoatParams p;
+        p.tip_color[0]      = 0.22f; p.tip_color[1] = 0.68f; p.tip_color[2] = 0.78f;
+        p.sheen_intensity   = 0.88f;
+        p.pattern_color[0]  = 0.08f; p.pattern_color[1] = 0.16f; p.pattern_color[2] = 0.28f;
+        p.marking_intensity = 0.55f;
+        p.fur_style         = 1.0f;
+        p.strand_density    = 58.0f;
+        p.clump_scale       = 2.8f;
+        p.groom_flow_warp   = 0.30f;
+        p.rim_fuzz          = 0.65f;
+        p.bump_strength     = 0.95f;
+        p.flags             = kNaturalAgingFlagEnabled;
+        return p;
+    }
+
+    /// 3) 猫・犬のファー (流れる細毛並み＋艶ハイライト＋トラ縞/毛色マーキング)
+    static ProceduralFurCoatParams cat_dog_pet_fur(float markings = 0.72f) {
+        ProceduralFurCoatParams p;
+        p.tip_color[0]      = 0.86f; p.tip_color[1] = 0.66f; p.tip_color[2] = 0.42f;
+        p.sheen_intensity   = 0.78f;
+        p.pattern_color[0]  = 0.14f; p.pattern_color[1] = 0.09f; p.pattern_color[2] = 0.05f;
+        p.marking_intensity = std::clamp(markings, 0.0f, 1.0f);
+        p.fur_style         = 2.0f;
+        p.strand_density    = 86.0f;
+        p.clump_scale       = 3.4f;
+        p.groom_flow_warp   = 0.85f;
+        p.rim_fuzz          = 0.78f;
+        p.bump_strength     = 0.92f;
+        p.flags             = kNaturalAgingFlagEnabled;
+        return p;
+    }
+};
+static_assert(sizeof(ProceduralFurCoatParams) == 80);
+static_assert(alignof(ProceduralFurCoatParams) == 16);
+
 } // namespace pictor

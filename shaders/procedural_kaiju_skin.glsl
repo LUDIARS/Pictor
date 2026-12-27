@@ -69,7 +69,9 @@ void evalKaijuHeight(vec2 uv, float density, float aniso, float wrinkleInt, int 
     outH       = plateH + microPlate + wrinkle;
 }
 
-void applyProceduralKaijuSkin(
+// Modular Layer 1 entry point: applies armored scales + wrinkle BumpMap and exports dermal creviceMask
+// so downstream scar & pulsing bio-light layers can physically interact with the scale fissures.
+void applyProceduralKaijuHideLayer(
     vec3  worldPos,
     vec2  fragUV,
     vec3  camPos,
@@ -81,8 +83,10 @@ void applyProceduralKaijuSkin(
     inout float roughness,
     inout float ao,
     inout vec3  emissive,
-    inout vec3  N
+    inout vec3  N,
+    out   float outCreviceMask
 ) {
+    outCreviceMask = 0.0;
     if ((lodControl.w & 1u) == 0u) return;
     if (lodControl.x > lodControl.y) return;
 
@@ -123,6 +127,7 @@ void applyProceduralKaijuSkin(
     skinCol         = mix(skinCol, creviceCol, crev * 0.88);
 
     float mask = scaleDepth * lodWeight;
+    outCreviceMask = crev * mask;
     albedo = mix(albedo, skinCol, mask);
 
     // Wet slime/keratin sheen makes scale crests slightly glossy while crevices stay matte
@@ -132,7 +137,7 @@ void applyProceduralKaijuSkin(
     metallic  = mix(metallic, 0.02, mask);
     ao        = mix(ao, ao * (1.0 - 0.78 * crev), mask);
 
-    // Optional glowing magma / bio-plasma energy pulsing inside deep dermal fissures
+    // Standalone optional crevice glow (set bioGlowIntensity = 0 when delegating glow to procedural_kaiju_pulse.glsl)
     float glowInt = max(creviceColorGlowInt.a, 0.0);
     if (glowInt > 0.001) {
         float pulseSpeed = max(patternParams.w, 0.0);
@@ -143,6 +148,25 @@ void applyProceduralKaijuSkin(
     }
 
     N = procBumpTBN(N, normalize(T), normalize(B), dHdU, dHdV, max(lodParams.w, 0.0) * mask);
+}
+
+void applyProceduralKaijuSkin(
+    vec3  worldPos,
+    vec2  fragUV,
+    vec3  camPos,
+    float sceneTime,
+    vec3  T,
+    vec3  B,
+    inout vec3  albedo,
+    inout float metallic,
+    inout float roughness,
+    inout float ao,
+    inout vec3  emissive,
+    inout vec3  N
+) {
+    float unusedCrevice = 0.0;
+    applyProceduralKaijuHideLayer(worldPos, fragUV, camPos, sceneTime, T, B,
+                                  albedo, metallic, roughness, ao, emissive, N, unusedCrevice);
 }
 
 #endif // PICTOR_PROCEDURAL_KAIJU_SKIN_GLSL

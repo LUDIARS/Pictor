@@ -628,6 +628,18 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
         ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_pebbled_leather.frag
         ${CMAKE_SOURCE_DIR}/shaders/pbr_tile_masonry.frag
         ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_tile_masonry.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_kaiju_layered.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_kaiju_layered.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_stitched_leather.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_stitched_leather.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_woven_fabric.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_woven_fabric.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_knit_fabric.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_knit_fabric.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_twisted_rope.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_twisted_rope.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_fur_coat.frag
+        ${CMAKE_SOURCE_DIR}/shaders/pbr_gi_fur_coat.frag
         ${CMAKE_SOURCE_DIR}/shaders/gi_probe_sample.comp
         ${CMAKE_SOURCE_DIR}/shaders/ssao_gen.comp
         ${CMAKE_SOURCE_DIR}/shaders/shadow_depth.vert
@@ -676,6 +688,8 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
         ${CMAKE_SOURCE_DIR}/shaders/procedural_asphalt_wear.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_glass_weathering.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_kaiju_skin.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_kaiju_pulse.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_kaiju_scars.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_led_glass.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_brushed_metal.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_diamond_plate.glsl
@@ -683,6 +697,11 @@ if(PICTOR_BUILD_DEMO AND Vulkan_FOUND AND Vulkan_GLSLC_EXECUTABLE)
         ${CMAKE_SOURCE_DIR}/shaders/procedural_hammered_metal.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_pebbled_leather.glsl
         ${CMAKE_SOURCE_DIR}/shaders/procedural_tile_masonry.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_stitched_leather.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_woven_fabric.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_knit_fabric.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_twisted_rope.glsl
+        ${CMAKE_SOURCE_DIR}/shaders/procedural_fur_coat.glsl
         ${CMAKE_SOURCE_DIR}/shaders/shadow.glsl
         ${CMAKE_SOURCE_DIR}/shaders/velocity.glsl
     )
