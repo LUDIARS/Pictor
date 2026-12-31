@@ -8,16 +8,18 @@
         "limits": {
           "total": 536870912
         },
+        "ram_fraction": 0.25,
         "basis": "designed",
-        "reason": "2026-12-31 の指示。512 MiB と端末の主記憶の 1/4 の小さいほう。ここの値は主記憶が 2 GB 以上の端末のもので、それより小さい端末では 1/4 に下げる"
+        "reason": "2026-12-31 の指示。512 MiB と、端末の主記憶の 1/4 の小さいほう。PipelineProfile の MobileLow に当たる"
       },
       {
         "name": "mobile-high",
         "limits": {
           "total": 536870912
         },
+        "ram_fraction": 0.25,
         "basis": "designed",
-        "reason": "2026-12-31 の指示。512 MiB と端末の主記憶の 1/4 の小さいほう。主記憶が 2 GB 以上なら 512 MiB になる"
+        "reason": "2026-12-31 の指示。512 MiB と、端末の主記憶の 1/4 の小さいほう。PipelineProfile の MobileHigh に当たる"
       },
       {
         "name": "standard",
@@ -99,6 +101,12 @@
           "kind": "mutable",
           "by": "handoff",
           "how": "1 つの場所は、受け取った側だけが書く。ほかのスレッドへは、ジョブの投入と wait_all を境に渡す"
+        },
+        {
+          "what": "current_index_ と区画の並び",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "begin_frame を呼ぶスレッドだけが進める"
         }
       ],
       "budget": {
@@ -137,6 +145,10 @@
       "reason": "カリングと並べ替えの作業用。毎フレームの malloc を無くし、消す手間をフレームの頭の 1 回にまとめる。書くのは借りた側だけ。確保は複数のスレッドからでよいが、巻き戻しはフレームの頭に 1 つのスレッドで行う",
       "gaps": [
         {
+          "what": "standard のほかの bytes は、プロファイルに書いてある値で、今は使われない。どの環境でも、RendererConfig::memory_config の値 (既定は standard と同じ) で確保する",
+          "plan": "作るときにプロファイルの値を渡す。渡すまで、合計の検査で standard のほかを合格にしない"
+        },
+        {
           "what": "BatchBuilder::sorted_indices_ が、フレームの場所をメンバに持ち続ける。build_dynamic の頭で null に戻すので、build_dynamic を呼ばないフレームがあると古い場所が残る",
           "plan": "フレームの頭で必ず外すか、番号の配列を BatchBuilder が自分で持つ"
         },
@@ -147,6 +159,10 @@
         {
           "what": "MemoryConfig::use_large_pages は読まれるだけで効かない",
           "plan": "spec/feature/portability/mobile.md の Phase C に従い、設定を消す"
+        },
+        {
+          "what": "allocate の呼び出しはカリング、並べ替え、バッチの組み立てだけで、ジョブの中からは呼んでいない。今の使い方なら、offset_ と peak_ は mutable で足りる",
+          "plan": "並列のカリングを入れる予定があれば atomic のまま残し、無ければ mutable にする"
         }
       ]
     },
@@ -589,6 +605,10 @@
       "reason": "頂点と SSBO の区画。読み込みの時に取り、使う側が GpuAllocation で返す。区画の位置と大きさだけを扱い、中身には触らない",
       "gaps": [
         {
+          "what": "standard のほかの bytes は、プロファイルに書いてある値で、今は使われない。どの環境でも、RendererConfig::memory_config の値 (既定は standard と同じ) で確保する",
+          "plan": "作るときにプロファイルの値を渡す。渡すまで、合計の検査で standard のほかを合格にしない"
+        },
+        {
           "what": "同じ GpuAllocation を 2 度返すと、次の 2 つの確保が同じ場所になる (確認済み)",
           "plan": "返した区画が空きと重なるときは断る"
         },
@@ -667,7 +687,12 @@
       "secrecy": "none",
       "faults": [],
       "reason": "インスタンスと転送用。GPU が前のフレームを読んでいる間は上書きできないので、区画をフレームの数だけ持って回す",
-      "gaps": []
+      "gaps": [
+        {
+          "what": "standard のほかの bytes は、プロファイルに書いてある値で、今は使われない。どの環境でも、RendererConfig::memory_config の値 (既定は standard と同じ) で確保する",
+          "plan": "作るときにプロファイルの値を渡す。渡すまで、合計の検査で standard のほかを合格にしない"
+        }
+      ]
     },
     {
       "name": "gfx-resources",
