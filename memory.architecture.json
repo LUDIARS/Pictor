@@ -593,8 +593,14 @@
       },
       "placement": {
         "residency": "on-memory",
-        "why": "登録した形は、解除するまで載せておく。入れ替えは使う側が決める",
-        "memory": "置き場所は決まっていない。位置を計算するだけで、実体の GPU バッファと結び付いていない"
+        "why": "登録した形は、解除するまで載せておく。入れ替えは使う側が決める"
+      },
+      "gpu": {
+        "heap": "undecided",
+        "flow": "cpu-to-gpu",
+        "path": "決まっていない。GPUBufferManager は staging を通す設計で、直接書くかは DeviceMemoryProfile が判定する",
+        "stride": "SSBO は列ごとに分ける (AABB 24 B、transform 64 B、速度 12 B など)。区画の先頭は 256 B にそろえる",
+        "alias": "しない"
       },
       "barrier": {
         "gpu": "無い。実体のバッファが無いため",
@@ -667,18 +673,19 @@
       },
       "placement": {
         "residency": "on-memory",
-        "why": "毎フレーム書き直す",
-        "memory": "CPU から書ける場所に置く想定。gpu-meshes-and-ssbos と同じく、実体とは結び付いていない"
+        "why": "毎フレーム書き直す"
+      },
+      "gpu": {
+        "heap": "undecided",
+        "flow": "cpu-to-gpu",
+        "path": "CPU が毎フレーム前から順に書く。読み返さない",
+        "stride": "使う側が決める。区画の先頭は 16 B にそろえる",
+        "alias": "しない",
+        "mirror": "soa-streams"
       },
       "layout": {
         "form": "opaque",
-        "order": "sequential",
-        "simd": "先頭を 16 B にそろえる"
-      },
-      "cache": {
-        "set": "使う側が決める",
-        "false_sharing": "1 つのスレッドだけが位置を進める",
-        "basis": "unmeasured"
+        "order": "sequential"
       },
       "barrier": {
         "gpu": "無い。実体のバッファが無いため",
