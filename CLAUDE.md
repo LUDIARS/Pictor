@@ -11,6 +11,9 @@ LUDIARS 短縮コード: **Pc**。
 5コアへ分割する。UIは汎用グラフィクス、計測は開発支援。各demoは固有パイプラインを
 個別デフォルトとして提供し、demo間で共有・統合しない。native対応も必要モジュール単位。
 
+メモリの運用の正本: `memory.architecture.json` (書式は AIFormat の `FORMAT_MEMORY_ARCHITECTURE.md`)。
+生成・破棄・所有権を変える PR では同じ PR で更新する。契約の書き方は `contracts/README.md`。
+
 ## コード規約 (Pictor 固有)
 
 共通: `coding-conventions` skill (= `AIFormat/RULE_CODE.md`) を参照。 以下は Pictor 固有の上書き / 追加。
