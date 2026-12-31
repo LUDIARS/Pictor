@@ -6,50 +6,46 @@
       {
         "name": "mobile-low",
         "limits": {
-          "cpu": null,
-          "gpu": null,
-          "shared": null
+          "total": 536870912
         },
-        "basis": "undecided",
-        "reason": "PipelineProfile の MobileLow。RAM 1〜2 GB の端末を想定した値が入っている"
+        "basis": "designed",
+        "reason": "2026-12-31 の指示。端末の主記憶の 1/4 を目安とする。PipelineProfile の MobileLow は RAM 1〜2 GB の端末を想定しており、2 GB の 1/4 に当たる"
       },
       {
         "name": "mobile-high",
         "limits": {
-          "cpu": null,
-          "gpu": null,
-          "shared": null
+          "total": 536870912
         },
-        "basis": "undecided",
-        "reason": "PipelineProfile の MobileHigh"
+        "basis": "designed",
+        "reason": "2026-12-31 の指示。1/4 の目安なら、RAM 8 GB の端末で 2 GiB になる。広げるかは未決なので、小さい側に合わせた"
       },
       {
         "name": "standard",
         "limits": {
-          "cpu": null,
-          "gpu": null,
-          "shared": null
+          "total": 2147483648
         },
-        "basis": "undecided",
-        "reason": "PipelineProfile の Standard。MemoryConfig の既定とも同じ"
+        "basis": "designed",
+        "reason": "2026-12-31 の指示。既定の予算"
       },
       {
         "name": "ultra",
         "limits": {
-          "cpu": null,
-          "gpu": null,
-          "shared": null
+          "total": 17179869184
         },
-        "basis": "undecided",
-        "reason": "PipelineProfile の Ultra"
+        "basis": "designed",
+        "reason": "2026-12-31 の指示。GPU 専用のメモリと主記憶の合計"
       }
     ],
     "usage": "MemorySubsystem::get_stats。perf_query_api から見える",
-    "over": "決まっていない",
+    "over": "減らす順は決まっていない",
     "gaps": [
       {
-        "what": "どの環境も上限を決めていない。領域の取り分だけがある。mobile.md の Phase C の例 (mesh 64 MiB・ssbo 32 MiB) と、コードの MobileLow (32 MiB・16 MiB) も違う",
-        "plan": "環境ごとの上限を決め、実機で測って確かめる"
+        "what": "合計の上限は決めたが、CPU と GPU への分け方は決めていない",
+        "plan": "実機で使用量を測ってから分ける"
+      },
+      {
+        "what": "mobile.md の Phase C の例 (mesh 64 MiB・ssbo 32 MiB) と、コードの MobileLow (32 MiB・16 MiB) が違う",
+        "plan": "測って、どちらかに合わせる"
       },
       {
         "what": "プロファイルのメモリの設定が使われない。MemorySubsystem は RendererConfig::memory_config だけで作られ、プロファイルを変えても大きさは変わらない (コードで確認)",
