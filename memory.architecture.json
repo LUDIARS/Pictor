@@ -1,0 +1,821 @@
+{
+  "version": 1,
+  "service": "pictor",
+  "budget": {
+    "tiers": [
+      {
+        "name": "mobile-low",
+        "limits": {
+          "total": 536870912
+        },
+        "ram_fraction": 0.25,
+        "basis": "designed",
+        "reason": "2026-12-31 の指示。512 MiB と、端末の主記憶の 1/4 の小さいほう。PipelineProfile の MobileLow に当たる"
+      },
+      {
+        "name": "mobile-high",
+        "limits": {
+          "total": 536870912
+        },
+        "ram_fraction": 0.25,
+        "basis": "designed",
+        "reason": "2026-12-31 の指示。512 MiB と、端末の主記憶の 1/4 の小さいほう。PipelineProfile の MobileHigh に当たる"
+      },
+      {
+        "name": "standard",
+        "limits": {
+          "total": 2147483648
+        },
+        "basis": "designed",
+        "reason": "2026-12-31 の指示。既定の予算"
+      },
+      {
+        "name": "ultra",
+        "limits": {
+          "total": 17179869184
+        },
+        "basis": "designed",
+        "reason": "2026-12-31 の指示。GPU 専用のメモリと主記憶の合計"
+      }
+    ],
+    "usage": "MemorySubsystem::get_stats。perf_query_api から見える",
+    "over": "減らす順は決まっていない",
+    "gaps": [
+      {
+        "what": "合計の上限は決めたが、CPU と GPU への分け方は決めていない",
+        "plan": "実機で使用量を測ってから分ける"
+      },
+      {
+        "what": "mobile.md の Phase C の例 (mesh 64 MiB・ssbo 32 MiB) と、コードの MobileLow (32 MiB・16 MiB) が違う",
+        "plan": "測って、どちらかに合わせる"
+      },
+      {
+        "what": "プロファイルのメモリの設定が使われない。MemorySubsystem は RendererConfig::memory_config だけで作られ、プロファイルを変えても大きさは変わらない (コードで確認)",
+        "plan": "spec/feature/portability/mobile.md の Phase C のとおり、作るときにプロファイルの値を渡す"
+      },
+      {
+        "what": "GPU メモリの実体は src の 12 ファイルが vkAllocateMemory で直接確保し、予算にも get_stats にも入らない",
+        "plan": "確保の入口を 1 つにまとめ、領域ごとに数える"
+      },
+      {
+        "what": "CPU の領域は、frame-scratch のほかに上限が無い",
+        "plan": "領域ごとに取り分を決める"
+      }
+    ]
+  },
+  "platform": {
+    "cpus": [
+      "x86-64 (AVX2)",
+      "arm64"
+    ],
+    "cache": "行はビルド時に決める (PICTOR_CACHE_LINE_SIZE)。実機の行の幅とのずれは query_cache_line_info で見る。L1・L2・L3 の大きさは想定していない",
+    "simd": "x86 は幅 8 (AVX2)。arm64 はスカラ",
+    "basis": "unmeasured"
+  },
+  "regions": [
+    {
+      "name": "frame-scratch",
+      "domain": "memory-management",
+      "files": [
+        "src/memory/frame_allocator.cpp",
+        "src/memory/memory_subsystem.cpp"
+      ],
+      "lifetime": "batch",
+      "owner": "FlightFrameAllocator",
+      "ends": "MemorySubsystem::begin_frame が、flight_count フレーム後に同じ区画へ戻ったとき",
+      "identity": "none",
+      "hold": "batch",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "bits",
+      "access": "frame",
+      "align": 16,
+      "sharing": [
+        {
+          "what": "offset_ と peak_",
+          "kind": "atomic",
+          "order": "relaxed の CAS。場所を分けるだけで、ほかの変数を見せる役は持たない"
+        },
+        {
+          "what": "渡した場所の中身",
+          "kind": "mutable",
+          "by": "handoff",
+          "how": "1 つの場所は、受け取った側だけが書く。ほかのスレッドへは、ジョブの投入と wait_all を境に渡す"
+        },
+        {
+          "what": "current_index_ と区画の並び",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "begin_frame を呼ぶスレッドだけが進める"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "mobile-low": 2097152,
+          "mobile-high": 8388608,
+          "standard": 50331648,
+          "ultra": 201326592
+        },
+        "setting": "MemoryConfig::frame_allocator_size × flight_count",
+        "full": "refuse",
+        "usage": "MemorySubsystem::get_stats (frame_alloc_used・peak。今の区画だけ)",
+        "fragmentation": "起きない。まとめて巻き戻す"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "毎フレーム書き直すので、読み直す元が無い",
+        "pages": "大きいページは PICTOR_LARGE_PAGES のビルドだけ"
+      },
+      "layout": {
+        "form": "opaque",
+        "order": "sequential",
+        "simd": "先頭を 16 B 以上にそろえる。中の並びは使う側が決める"
+      },
+      "cache": {
+        "set": "使う側が決める",
+        "false_sharing": "offset_ と peak_ は隣り合い、どちらも確保のたびに触る。別の行には分けていない",
+        "basis": "unmeasured"
+      },
+      "barrier": {
+        "reclaim": "区画をフレームの数だけ持ち、一周してから巻き戻す"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "カリングと並べ替えの作業用。毎フレームの malloc を無くし、消す手間をフレームの頭の 1 回にまとめる。書くのは借りた側だけ。確保は複数のスレッドからでよいが、巻き戻しはフレームの頭に 1 つのスレッドで行う",
+      "gaps": [
+        {
+          "what": "standard のほかの bytes は、プロファイルに書いてある値で、今は使われない。どの環境でも、RendererConfig::memory_config の値 (既定は standard と同じ) で確保する",
+          "plan": "作るときにプロファイルの値を渡す。渡すまで、合計の検査で standard のほかを合格にしない"
+        },
+        {
+          "what": "BatchBuilder::sorted_indices_ が、フレームの場所をメンバに持ち続ける。build_dynamic の頭で null に戻すので、build_dynamic を呼ばないフレームがあると古い場所が残る",
+          "plan": "フレームの頭で必ず外すか、番号の配列を BatchBuilder が自分で持つ"
+        },
+        {
+          "what": "allocate に巨大な大きさを渡すと、計算があふれて null ではなく場所が返る (64 バイト確保した後の SIZE_MAX - 8 で確認)",
+          "plan": "大きさの足し算を、あふれを調べる計算に替える"
+        },
+        {
+          "what": "MemoryConfig::use_large_pages は読まれるだけで効かない",
+          "plan": "spec/feature/portability/mobile.md の Phase C に従い、設定を消す"
+        },
+        {
+          "what": "allocate の呼び出しはカリング、並べ替え、バッチの組み立てだけで、ジョブの中からは呼んでいない。今の使い方なら、offset_ と peak_ は mutable で足りる",
+          "plan": "並列のカリングを入れる予定があれば atomic のまま残し、無ければ mutable にする"
+        }
+      ]
+    },
+    {
+      "name": "soa-streams",
+      "domain": "memory-management",
+      "files": [
+        "src/memory/pool_allocator.cpp",
+        "include/pictor/scene/soa_stream.h",
+        "src/culling/flat_bvh.cpp"
+      ],
+      "lifetime": "batch",
+      "owner": "PoolAllocator",
+      "ends": "PoolAllocator の破棄 (MemorySubsystem と一緒)",
+      "identity": "none",
+      "hold": "call",
+      "moves": [
+        "grow",
+        "remove"
+      ],
+      "mutability": "borrower",
+      "copy": "bits",
+      "access": "frame",
+      "align": 64,
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "handoff",
+          "how": "更新のジョブが、番号の範囲を分けて書く。wait_all を境に、描画を進めるスレッドへ戻す"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "mobile-low": null,
+          "mobile-high": null,
+          "standard": null,
+          "ultra": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": "MemorySubsystem::get_stats (pool_allocated)",
+        "fragmentation": "伸ばす前の場所が残る。詰め直しはしない"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "カリングと並べ替えで、毎フレーム全部を読む"
+      },
+      "layout": {
+        "form": "soa",
+        "order": "sequential",
+        "simd": "列の先頭を 64 B にそろえる。AVX2 を使うのは transform の書き戻しだけで、無い環境では通らない",
+        "hot": "カリング (AABB 24 B)、並べ替えのキー、transform (64 B) を別の列に分け、メッシュの番号などの冷たい列と離す"
+      },
+      "cache": {
+        "set": "1 ジョブ 16384 個。transform と AABB で 1.375 MiB",
+        "false_sharing": "transform はちょうど 1 行。AABB は 24 B だが、16384 個の境目が 64 B の倍数になるので、行をまたがない",
+        "basis": "unmeasured",
+        "writes": "10000 個を超えると、キャッシュを通さない書き込みを使う (nt_store_enabled は既定で有効)"
+      },
+      "barrier": {
+        "reclaim": "最後まで消さない"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "描画物の属性を、種類ごとに 1 列へ詰める。前から順に読むのでキャッシュに乗る。個別には返さず、最後にまとめて消す",
+      "gaps": [
+        {
+          "what": "伸ばすと新しい場所へ写すが、前の場所も最後まで読める。古いポインタは落ちずに、古い値を返す (確認済み)",
+          "plan": "SoAStream::data() を、伸ばす処理をまたいで持たない。検査が入ったら記録で確かめる"
+        },
+        {
+          "what": "伸ばす前の場所は最後まで返らない。PoolAllocator::clear を呼ぶ所が無いので、シーンを切り替えても減らない",
+          "plan": "init で上限に近い数を渡す。シーンの切り替えで clear を呼ぶかを決める"
+        },
+        {
+          "what": "update_cpu_parallel_nt は、更新し終えた transform を同じ場所から読み、同じ場所へ書き戻す。値は変わらず、キャッシュから追い出すだけに見える (コードで確認。速さは測っていない)",
+          "plan": "有効と無効を測り、遅ければ消すか、別の列へ書く形に直す"
+        },
+        {
+          "what": "1 ジョブの 1.375 MiB は、多くの CPU の L2 に収まらない (測っていない)",
+          "plan": "L2 の大きさから 1 ジョブの数を決め、測って確かめる"
+        }
+      ]
+    },
+    {
+      "name": "scene-objects",
+      "domain": "scene-composition",
+      "files": [
+        "src/scene/scene_registry.cpp",
+        "src/scene/object_pool.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "SceneRegistry",
+      "ends": "SceneRegistry::unregister_object",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [
+        "grow",
+        "remove"
+      ],
+      "mutability": "owner",
+      "copy": "none",
+      "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "描画を進めるスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "mobile-low": null,
+          "mobile-high": null,
+          "standard": null,
+          "ultra": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "番号から場所を引く表。属性は soa-streams に置く"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "使う側は ObjectId を持ち続ける。プールの中の番号は、消すときに末尾と入れ替わるので外へ出さない",
+      "gaps": []
+    },
+    {
+      "name": "asset-entries",
+      "domain": "asset-data",
+      "files": [
+        "src/data/texture_registry.cpp",
+        "src/data/vertex_data_uploader.cpp",
+        "src/data/model_data_handler.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "TextureRegistry・VertexDataUploader・ModelDataHandler",
+      "ends": "それぞれの unregister_*",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [
+        "grow",
+        "remove"
+      ],
+      "mutability": "owner",
+      "copy": "none",
+      "access": "load",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "描画を進めるスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "mobile-low": null,
+          "mobile-high": null,
+          "standard": null,
+          "ultra": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": "DataHandler::get_stats"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "登録した物をいつでも番号で引く。入れ替えは、使う側が登録と解除で行う"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "メッシュ、テクスチャ、モデルは読み込みの時に増え、番号で長く指される。get_entry が返すポインタは vector の中なので、登録と解除をまたいで持てない",
+      "gaps": []
+    },
+    {
+      "name": "fonts",
+      "domain": "text-rendering",
+      "files": [
+        "src/text/font_loader.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "FontLoader",
+      "ends": "FontLoader::unload",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [
+        "grow",
+        "remove"
+      ],
+      "mutability": "owner",
+      "copy": "none",
+      "access": "load",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "描画を進めるスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "mobile-low": null,
+          "mobile-high": null,
+          "standard": null,
+          "ultra": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "字形の表を、文字を出すたびに飛び飛びに読む"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "字形は使う側が FontHandle で指す。読み込みは起動時と切り替え時だけで、描画中は変えない。get_metrics と get_entry のポインタは vector の中なので、読み込みと解放をまたいで持てない",
+      "gaps": []
+    },
+    {
+      "name": "animation-state",
+      "domain": "animation",
+      "files": [
+        "src/animation/animation_system.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "AnimationSystem",
+      "ends": "AnimationSystem::destroy_instance・unregister_skeleton・unregister_clip",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "none",
+      "access": "frame",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "描画を進めるスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "mobile-low": null,
+          "mobile-high": null,
+          "standard": null,
+          "ultra": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "再生中の物は、毎フレーム全部を更新する"
+      },
+      "layout": {
+        "form": "aos",
+        "order": "mixed",
+        "simd": "使わない"
+      },
+      "cache": {
+        "set": "1 体ごとに、姿勢と行列の配列を別々に持つ。大きさは骨の数で決まる",
+        "false_sharing": "1 つのスレッドだけが触るので起きない",
+        "basis": "unmeasured"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "骨格、クリップ、再生中の状態。1 つずつ別の場所に置くので、増減しても場所は動かない。姿勢の上書きのため、get_instance_mutable で借りた側も変える",
+      "gaps": [
+        {
+          "what": "1 体につき 6 つの vector を別々に確保する。体をまたいで連続していない",
+          "plan": "体数が多い場面で測り、必要なら姿勢と行列を 1 つの塊に詰める"
+        }
+      ]
+    },
+    {
+      "name": "animation-players",
+      "domain": "animation",
+      "files": [
+        "src/animation/animation_system.cpp"
+      ],
+      "lifetime": "explicit",
+      "owner": "AnimationSystem",
+      "ends": "AnimationSystem::destroy_2d_player・destroy_rive_instance・destroy_lottie_instance・destroy_vector_player",
+      "identity": "none",
+      "hold": "call",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "none",
+      "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "描画を進めるスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "mobile-low": null,
+          "mobile-high": null,
+          "standard": null,
+          "ultra": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "数が少なく、画面に出ている間は使い続ける"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "数が少なく、画面の部品と同じ時に作って消す。create_* と destroy_* を同じクラスに置く",
+      "gaps": [
+        {
+          "what": "create_* が生のポインタを返し、使う側が destroy_* まで持ち続ける。消した後に使っても分からない",
+          "plan": "ほかの状態と同じく、番号で返す"
+        }
+      ]
+    },
+    {
+      "name": "decals",
+      "domain": "decals",
+      "files": [
+        "src/decal/decal_system.cpp"
+      ],
+      "lifetime": "pool",
+      "owner": "DecalSystem",
+      "ends": "DecalSystem::remove",
+      "identity": "index",
+      "hold": "checked",
+      "moves": [
+        "grow"
+      ],
+      "mutability": "owner",
+      "copy": "none",
+      "access": "event",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "描画を進めるスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "mobile-low": null,
+          "mobile-high": null,
+          "standard": null,
+          "ultra": null
+        },
+        "setting": null,
+        "full": "grow",
+        "usage": null,
+        "fragmentation": "空いた置き場を使い回す"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "有効なデカールの一覧を毎フレーム作る"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "弾痕や汚れ。数が多く入れ替わるので、置き場を使い回す",
+      "gaps": [
+        {
+          "what": "空いた置き場の番号を使い回すので、消した後の DecalHandle が次のデカールを指す (コードで確認)",
+          "plan": "番号に世代を足す。gfx::Handle と HandleAllocator の形を使う"
+        }
+      ]
+    },
+    {
+      "name": "gpu-meshes-and-ssbos",
+      "domain": "memory-management",
+      "files": [
+        "src/memory/gpu_memory_allocator.cpp",
+        "src/gpu/gpu_buffer_manager.cpp"
+      ],
+      "lifetime": "explicit",
+      "owner": "GpuMemoryAllocator",
+      "ends": "GpuMemoryAllocator::free",
+      "identity": "none",
+      "hold": "call",
+      "moves": [],
+      "mutability": "owner",
+      "copy": "bits",
+      "access": "load",
+      "align": 256,
+      "sharing": [
+        {
+          "what": "空きの一覧",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "描画を進めるスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "gpu",
+        "bytes": {
+          "mobile-low": 50331648,
+          "mobile-high": 167772160,
+          "standard": 402653184,
+          "ultra": 1610612736
+        },
+        "setting": "GpuMemoryAllocator::Config の mesh_pool_size・ssbo_pool_size",
+        "full": "refuse",
+        "usage": "GpuMemoryAllocator::get_stats",
+        "fragmentation": "最初に入る空きを使い、返すときに隣と合わせる。mesh だけ mesh_fragmentation で見える"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "登録した形は、解除するまで載せておく。入れ替えは使う側が決める"
+      },
+      "gpu": {
+        "heap": "undecided",
+        "flow": "cpu-to-gpu",
+        "path": "決まっていない。GPUBufferManager は staging を通す設計で、直接書くかは DeviceMemoryProfile が判定する",
+        "stride": "SSBO は列ごとに分ける (AABB 24 B、transform 64 B、速度 12 B など)。区画の先頭は 256 B にそろえる",
+        "alias": "しない"
+      },
+      "barrier": {
+        "gpu": "無い。実体のバッファが無いため",
+        "reclaim": "無い。free はすぐに空きへ戻し、GPU が読み終えたかは見ない"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "頂点と SSBO の区画。読み込みの時に取り、使う側が GpuAllocation で返す。区画の位置と大きさだけを扱い、中身には触らない",
+      "gaps": [
+        {
+          "what": "standard のほかの bytes は、プロファイルに書いてある値で、今は使われない。どの環境でも、RendererConfig::memory_config の値 (既定は standard と同じ) で確保する",
+          "plan": "作るときにプロファイルの値を渡す。渡すまで、合計の検査で standard のほかを合格にしない"
+        },
+        {
+          "what": "同じ GpuAllocation を 2 度返すと、次の 2 つの確保が同じ場所になる (確認済み)",
+          "plan": "返した区画が空きと重なるときは断る"
+        },
+        {
+          "what": "返された buffer_id を使う所が無く、実体の GPU メモリと結び付いていない (コードで確認)",
+          "plan": "実体の確保を、この区画の計算に合わせる"
+        },
+        {
+          "what": "free は、GPU が読んでいる途中でも区画を返す",
+          "plan": "返した区画を、フレームの数だけ待ってから空きに戻す"
+        }
+      ]
+    },
+    {
+      "name": "gpu-rings",
+      "domain": "memory-management",
+      "files": [
+        "src/memory/gpu_memory_allocator.cpp"
+      ],
+      "lifetime": "batch",
+      "owner": "GpuMemoryAllocator",
+      "ends": "GpuMemoryAllocator::reset_ring_buffers が、flight_count フレーム後に同じ区画へ戻ったとき",
+      "identity": "none",
+      "hold": "batch",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "bits",
+      "access": "frame",
+      "align": 16,
+      "sharing": [
+        {
+          "what": "位置",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "描画を進めるスレッドだけが触る。型はこれを強制しない"
+        },
+        {
+          "what": "渡した区画の中身",
+          "kind": "mutable",
+          "by": "handoff",
+          "how": "同じフレームの中で書き、GPU へ渡す"
+        }
+      ],
+      "budget": {
+        "space": "shared",
+        "bytes": {
+          "mobile-low": 16777216,
+          "mobile-high": 67108864,
+          "standard": 402653184,
+          "ultra": 1409286144
+        },
+        "setting": "GpuMemoryAllocator::Config の instance_buffer_size・staging_buffer_size × flight_count",
+        "full": "refuse",
+        "usage": "GpuMemoryAllocator::get_stats (今の区画だけ)",
+        "fragmentation": "起きない。区画ごとに巻き戻す"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "毎フレーム書き直す"
+      },
+      "gpu": {
+        "heap": "undecided",
+        "flow": "cpu-to-gpu",
+        "path": "CPU が毎フレーム前から順に書く。読み返さない",
+        "stride": "使う側が決める。区画の先頭は 16 B にそろえる",
+        "alias": "しない",
+        "mirror": "soa-streams"
+      },
+      "layout": {
+        "form": "opaque",
+        "order": "sequential"
+      },
+      "barrier": {
+        "gpu": "無い。実体のバッファが無いため",
+        "reclaim": "区画をフレームの数だけ持ち、一周してから上書きする"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "インスタンスと転送用。GPU が前のフレームを読んでいる間は上書きできないので、区画をフレームの数だけ持って回す",
+      "gaps": [
+        {
+          "what": "standard のほかの bytes は、プロファイルに書いてある値で、今は使われない。どの環境でも、RendererConfig::memory_config の値 (既定は standard と同じ) で確保する",
+          "plan": "作るときにプロファイルの値を渡す。渡すまで、合計の検査で standard のほかを合格にしない"
+        }
+      ]
+    },
+    {
+      "name": "gfx-resources",
+      "domain": "render-pipeline",
+      "files": [
+        "src/rhi/common/handle_allocator.cpp",
+        "src/rhi/null/null_resource_table.h"
+      ],
+      "lifetime": "pool",
+      "owner": "ResourceTable",
+      "ends": "HandleAllocator::release",
+      "identity": "generation",
+      "hold": "checked",
+      "moves": [
+        "grow"
+      ],
+      "mutability": "owner",
+      "copy": "none",
+      "access": "load",
+      "sharing": [
+        {
+          "what": "全部",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "描画を進めるスレッドだけが触る。型はこれを強制しない"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "mobile-low": null,
+          "mobile-high": null,
+          "standard": null,
+          "ultra": null
+        },
+        "setting": null,
+        "full": "refuse",
+        "usage": null,
+        "fragmentation": "空いた置き場を使い回す"
+      },
+      "placement": {
+        "residency": "on-memory",
+        "why": "番号から資源を引く表。資源の本体は描画 API が持つ"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "描画 API の資源を、種類の違う番号で指す。消した番号は世代で見分ける。ほかの領域の番号も、この形へ寄せる",
+      "gaps": [
+        {
+          "what": "世代は 12 ビットなので、同じ置き場を 4095 回使い回すと番号が一巡する",
+          "plan": "受け入れる。資源の生成は描画ごとではないため"
+        }
+      ]
+    },
+    {
+      "name": "world-cells",
+      "domain": "visibility-culling",
+      "files": [
+        "src/culling/world_partition_stream.cpp"
+      ],
+      "lifetime": "explicit",
+      "owner": "host",
+      "ends": "使う側がセルを消し、mark_cell_unloaded を呼んだとき",
+      "identity": "unique",
+      "hold": "checked",
+      "moves": [],
+      "mutability": "borrower",
+      "copy": "none",
+      "access": "event",
+      "sharing": [
+        {
+          "what": "載っているかの印",
+          "kind": "mutable",
+          "by": "thread",
+          "how": "描画を進めるスレッドだけが触る。型はこれを強制しない"
+        },
+        {
+          "what": "読み込んだセル",
+          "kind": "mutable",
+          "by": "handoff",
+          "how": "load_cell は印を変えず、結果を返すだけ。使う側が、読み終えてから渡す"
+        }
+      ],
+      "budget": {
+        "space": "cpu",
+        "bytes": {
+          "mobile-low": null,
+          "mobile-high": null,
+          "standard": null,
+          "ultra": null
+        },
+        "setting": "WorldPartitionStreamConfig::max_loaded_cells (128 個)",
+        "full": "refuse",
+        "usage": "WorldPartitionStream::loaded_count (個数)"
+      },
+      "placement": {
+        "residency": "streaming",
+        "why": "世界の全部は載らない。注目点から遠いセルは描かない",
+        "stream": {
+          "unit": "セル 1 つ (GLB 1 ファイル)",
+          "load": "注目点から 160 (単位は世界の長さ) 以内。1 回の update で 4 つまで、近い順。どのスレッドで読むかは使う側が決める",
+          "evict": "注目点から 200 (単位は世界の長さ) より遠いセル。always_resident は消さない"
+        }
+      },
+      "barrier": {
+        "reclaim": "使う側が、GPU が読み終えてから消す"
+      },
+      "secrecy": "none",
+      "faults": [],
+      "reason": "広い世界を、注目点のまわりのセルだけ載せて表示する。何を載せるかだけを決め、読み込みと GPU への転送と破棄は使う側が対で行う。番号は一覧の中の位置で、一覧を読み直すまで変わらない",
+      "gaps": [
+        {
+          "what": "上限がセルの数だけで、バイト数を見ていない",
+          "plan": "セルごとの大きさを一覧に持たせ、バイト数でも断る"
+        }
+      ]
+    }
+  ]
+}

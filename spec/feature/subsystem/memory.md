@@ -1,6 +1,8 @@
 # Memory — フレーム/プール/GPU アロケータ
 
 > 実装: `include/pictor/memory/`, `src/memory/`
+>
+> 領域ごとの運用 (寿命・番号・借りてよい期間) と、合っていない所: [`memory.architecture.json`](../../../memory.architecture.json)
 
 DoD 方針 (per-frame の scatter alloc を作らない、flat array、参照データは init 1 回ロード) を
 支えるメモリ基盤。永続 (scene 寿命) と一時 (per-frame) を分離し、外部アロケータ (VMA) 非依存。
