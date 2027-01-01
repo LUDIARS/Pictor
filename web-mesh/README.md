@@ -36,3 +36,10 @@ Pages with a Content Security Policy need `'wasm-unsafe-eval'` in `script-src` t
 the module.
 
 `npm test` runs the JavaScript wrapper tests against an in-process fake module (no browser).
+
+## Optional instance packet preview
+
+For repeated opaque geometry, see [packet preview](packet/README.md). The optional
+staging command adds a separate `/packet` entry point with a shared ambient preset,
+WebAssembly SIMD128 culling and WebGL2 or WebGPU instancing. It does not alter
+`createWebMeshRenderer` or the default build.
